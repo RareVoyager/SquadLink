@@ -6,6 +6,7 @@
 *.lo
 *.o
 *.obj
+*.res
 
 # Precompiled Headers
 *.gch
@@ -13,6 +14,7 @@
 
 # Linker files
 *.ilk
+*.exp
 
 # Debugger Files
 *.pdb
@@ -38,10 +40,14 @@
 *.out
 *.app
 
-# Build directories
+# Build, dist & third-party dependency directories
 [Bb]uild/
 [Bb]uild-*/
 cmake-build-*/
+dist/
+out/
+deps/
+*.zip
 
 # CMake generated files
 CMakeFiles/
@@ -66,3 +72,11 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# IDE & OS files
+.vs/
+.vscode/
+.idea/
+*.user
+Thumbs.db
+Desktop.ini
