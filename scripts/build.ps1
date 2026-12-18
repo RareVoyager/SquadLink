@@ -29,10 +29,12 @@ if ($LASTEXITCODE -ne 0) { throw "SquadTunnel.dll build failed" }
 $tunnelHash = (Get-FileHash -LiteralPath '.\dist\SquadTunnel.dll' -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -Encoding ascii -LiteralPath '.\build\Digest.h' -Value ('#define TUNNEL_HASH "' + $tunnelHash + '"')
 
-# 2. Copy WireGuardNT DLL and third-party license notices
+# 2. Copy WireGuardNT DLL, project license, and third-party license notices
 Copy-Item -LiteralPath '.\deps\wireguard-nt\bin\amd64\wireguard.dll' -Destination '.\dist\wireguard.dll' -Force
 Copy-Item -LiteralPath '.\deps\wireguard-nt\LICENSE.txt' -Destination '.\dist\WireGuard-LICENSE.txt' -Force
 Copy-Item -LiteralPath '.\deps\libsodium-LICENSE.txt' -Destination '.\dist\libsodium-LICENSE.txt' -Force
+Copy-Item -LiteralPath '.\LICENSE' -Destination '.\dist\LICENSE' -Force
+Copy-Item -LiteralPath '.\COPYING.EXCEPTION' -Destination '.\dist\COPYING.EXCEPTION' -Force
 
 # 3. Build SquadLink.exe and deploy Qt runtime
 & cmd /c .\scripts\compile_ui.cmd
