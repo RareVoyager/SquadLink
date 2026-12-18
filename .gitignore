@@ -40,13 +40,18 @@
 *.out
 *.app
 
-# Build, dist & third-party dependency directories
+# 保留 3rdparty 目录下纳入版本管理的精简第三方预编译库
+!3rdparty/
+!3rdparty/**
+!3rdparty/**/*.lib
+!3rdparty/**/*.dll
+
+# Build & output directories
 [Bb]uild/
 [Bb]uild-*/
 cmake-build-*/
 dist/
 out/
-deps/
 *.zip
 
 # CMake generated files
@@ -56,6 +61,7 @@ cmake_install.cmake
 Makefile
 install_manifest.txt
 compile_commands.json
+CMakeUserPresets.json
 
 # Temporary files
 *.tmp

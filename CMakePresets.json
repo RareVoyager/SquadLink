@@ -1,0 +1,55 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "msvc-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "cl.exe",
+        "CMAKE_PREFIX_PATH": "D:/software/dev/Qt/6.8.3/msvc2022_64",
+        "SQUADLINK_DEPLOY_RUNTIME": "ON"
+      }
+    },
+    {
+      "name": "msvc-release",
+      "displayName": "MSVC x64 Release (Ninja)",
+      "description": "使用 MSVC 2022 x64 与 Qt 6.8.3 构建发布版",
+      "inherits": "msvc-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "msvc-debug",
+      "displayName": "MSVC x64 Debug (Ninja)",
+      "description": "使用 MSVC 2022 x64 与 Qt 6.8.3 构建调试版（支持断点调试）",
+      "inherits": "msvc-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "msvc-release",
+      "displayName": "构建 Release",
+      "configurePreset": "msvc-release"
+    },
+    {
+      "name": "msvc-debug",
+      "displayName": "构建 Debug",
+      "configurePreset": "msvc-debug"
+    }
+  ]
+}

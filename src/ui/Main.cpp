@@ -41,7 +41,7 @@
 #include <QWidget>
 #include <utility>
 
-#include "Digest.h" // 由 scripts/build.ps1 自动生成，包含 SquadTunnel.dll 的 SHA-256 常量 TUNNEL_HASH
+#include "Digest.h" // 由 CMake 构建期 (cmake/GenDigest.cmake) 自动生成，包含 SquadTunnel.dll 的 SHA-256 常量 TUNNEL_HASH
 
 // ----------------------------------------------------------------------------
 // 原生隧道库 (SquadTunnel.dll) 导出的函数签名
