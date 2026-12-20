@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Connection.h"
 #include "Roster.hpp"
+#include "RosterSync.hpp"
 #include "MemberNetwork.h"
 #include "MemberDialog.h"
 #include <QClipboard>
@@ -481,6 +482,143 @@ void ui(Pair& p) {
     CHECK(stack->currentIndex() == 0);
     window->close();
 }
+void syncServer(Pair& p) {
+    using namespace squad::sync;
+    auto next = p.room.plan;
+    next.targets.clear();
+    auto current = next;
+    current.peers[1].clear();
+    const auto initial = current;
+    int updates = 0;
+    auto apply = [&](const squad::Plan& plan) {
+        current = plan;
+        ++updates;
+        return true;
+    };
+    const auto add = request(initial, next);
+    CHECK(transact(add, current, apply) == "OK\n" + next.encode());
+    CHECK(current.peers[1] == p.guest.device().toStdString());
+    CHECK(transact(add, current, apply) == "OK\n" + next.encode());
+    CHECK(updates == 1);
+    CHECK(transact(request(next, initial), current, apply) == "OK\n" + initial.encode());
+    CHECK(updates == 2 && current.peers[1].empty());
+    CHECK(transact("SYNC/1 READ\n" + initial.encode(), current, apply) == "OK\n" + initial.encode());
+    auto stale = next;
+    std::swap(stale.peers[2], stale.peers[1]);
+    CHECK(transact(request(stale, next), current, apply) == "ERR CONFLICT\n");
+    CHECK(transact(add + "\n", current, apply) == "ERR INVALID\n");
+    auto other = next;
+    other.peers[0] = p.native.publicCode(p.native.newKey()).toStdString();
+    CHECK(transact(request(initial, other), current, apply) == "ERR IDENTITY\n");
+    other = next;
+    other.server = p.native.publicCode(p.native.newKey()).toStdString();
+    CHECK(transact(request(initial, other), current, apply) == "ERR IDENTITY\n");
+    other = next;
+    other.port = 51821;
+    CHECK(transact(request(initial, other), current, apply) == "ERR IDENTITY\n");
+    CHECK(transact(request(initial, p.room.plan), current, apply) == "ERR IDENTITY\n");
+    CHECK(updates == 2 && current.encode() == initial.encode());
+    auto failOnce = [&](const squad::Plan& plan) { return apply(plan) && current.peers[1].empty(); };
+    CHECK(transact(add, current, failOnce) == "ERR RESTORED\n");
+    CHECK(updates == 4 && current.encode() == initial.encode());
+    CHECK(transact(add, current, [](const squad::Plan&) { return false; }) == "ERR RECOVERY\n");
+}
+
+void syncUi(Pair& p) {
+    p.room.plan.targets.clear();
+    auto initial = p.room;
+    initial.plan.peers[1].clear();
+    CHECK(p.host.saveRoom(initial, p.why));
+    CHECK(writeAtomic(p.host.dir + "/sync.host", initial.encode()));
+    int sends = 0;
+    QByteArray payload;
+    QString host;
+    RosterReply reply;
+    auto fake = [&](QObject*, QString ip, QByteArray request, RosterReply callback) {
+        host = ip;
+        payload = request;
+        reply = callback;
+        ++sends;
+    };
+    QStringList failures;
+    QApplication::clipboard()->setText("unchanged");
+    QTimer::singleShot(30, [&] {
+        auto d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        try {
+            auto guest = d->findChild<QLineEdit*>("member12");
+            auto issue = d->findChild<QPushButton*>("issue12");
+            auto save = d->findChild<QPushButton*>("go");
+            CHECK(guest && issue && save);
+            guest->setText(QString::fromLatin1(p.guest.device()));
+            issue->click();
+            CHECK(sends == 1 && host == p.room.endpoint);
+            CHECK(payload.toStdString() == squad::sync::request(initial.plan, p.room.plan));
+            CHECK(!issue->isEnabled() && !save->isEnabled());
+            CHECK(QApplication::clipboard()->text() == "unchanged");
+            reply("ERR CONFLICT\n");
+            CHECK(issue->isEnabled() && QApplication::clipboard()->text() == "unchanged");
+            CHECK(p.host.loadRoom(p.why)->encode() == initial.encode());
+            issue->click();
+            reply("OK\n" + QByteArray::fromStdString(initial.plan.encode()));
+            CHECK(QApplication::clipboard()->text() == "unchanged");
+            issue->click();
+            reply("OK\n" + QByteArray::fromStdString(p.room.plan.encode()));
+            CHECK(p.host.loadRoom(p.why)->encode() == p.room.encode());
+            CHECK(Invite::parse(p.native, QApplication::clipboard()->text().toLatin1(), p.guest.device(),
+                                p.why));
+            capture(d, "host-sync");
+            guest->clear();
+            auto confirm = [](bool yes) {
+                QTimer::singleShot(5, [yes] {
+                    if (auto box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                        box->button(yes ? QMessageBox::Yes : QMessageBox::No)->click();
+                });
+            };
+            confirm(false);
+            save->click();
+            CHECK(sends == 3 && d->isVisible());
+            confirm(true);
+            save->click();
+            CHECK(sends == 4 && payload.toStdString() == squad::sync::request(p.room.plan, initial.plan));
+            reply("OK\n" + QByteArray::fromStdString(initial.plan.encode()));
+        } catch (const std::exception& e) {
+            failures << QString::fromUtf8(e.what());
+        }
+        if (d->isVisible()) d->reject();
+    });
+    auto window = createWindow(p.host);
+    auto accepted = editHost(p.host, window.get(), fake);
+    if (!failures.isEmpty()) throw std::runtime_error(failures.front().toStdString());
+    CHECK(accepted && sends == 4 && p.host.invite && p.host.invite->slot == 11);
+    CHECK(p.host.loadRoom(p.why)->encode() == initial.encode());
+    // A read explicitly recovers from a different administrator's roster without sending a write.
+    QTimer::singleShot(20, [&] {
+        auto d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        try {
+            auto load = d->findChild<QPushButton*>("readRoster");
+            CHECK(load);
+            QTimer::singleShot(5, [] {
+                if (auto box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                    box->button(QMessageBox::Yes)->click();
+            });
+            load->click();
+            CHECK(sends == 5 && payload.toStdString() == squad::sync::readRequest(initial.plan));
+            reply("OK\n" + QByteArray::fromStdString(p.room.plan.encode()));
+            CHECK(d->findChild<QLineEdit*>("member12")->text().toLatin1() == p.guest.device());
+        } catch (const std::exception& e) {
+            failures << QString::fromUtf8(e.what());
+        }
+        d->reject();
+    });
+    CHECK(!editHost(p.host, window.get(), fake));
+    CHECK(failures.isEmpty() && p.host.loadRoom(p.why)->encode() == p.room.encode());
+    CHECK(writeAtomic(p.guest.dir + "/sync.host", initial.encode()));
+    HostSync foreign(p.guest);
+    CHECK(foreign.enabled && !foreign.permits(initial));
+}
+
 void hostUi(Pair& p) {
     auto w = createWindow(p.host);
     w->show();
@@ -525,11 +663,11 @@ int main(int argc, char** argv) {
         std::cout << #fn << " passed\n";                                                                   \
         return 0;                                                                                          \
     }
-        RUN(identity) RUN(portableInvite) RUN(portableConfig) RUN(portableHost)
-        RUN(invitations) RUN(membership) RUN(routes) RUN(server) RUN(lifecycle) RUN(retries) RUN(adminCli)
-        RUN(nativeOffline) RUN(ui) RUN(hostUi) RUN(rosterAccess)
-        RUN(membersUi) RUN(memberTraffic) RUN(roster)
-        return 2;
+        RUN(identity)
+        RUN(portableInvite) RUN(portableConfig) RUN(portableHost) RUN(invitations) RUN(membership)
+            RUN(routes) RUN(server) RUN(lifecycle) RUN(retries) RUN(adminCli) RUN(nativeOffline) RUN(ui)
+                RUN(hostUi) RUN(rosterAccess) RUN(syncServer) RUN(syncUi) RUN(membersUi) RUN(memberTraffic)
+                    RUN(roster) return 2;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

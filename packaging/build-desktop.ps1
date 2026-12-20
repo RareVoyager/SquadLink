@@ -40,6 +40,7 @@ try {
         if ($platform -eq 'linux-amd64') {
             $flags += '-static'
             $programs['squadlink-link']='src/portable/LinuxLink.cpp'
+            $programs['squadlink-sync']='server/sync.cpp'
             $programs['portable-tests']='tests/PortableTests.cpp'
             $programs['fixture']='tests/PortableFixture.cpp'
         }
@@ -86,7 +87,7 @@ try {
         $out=Join-Path $base $platform
         [IO.Directory]::CreateDirectory($out)|Out-Null
 
-        $uiSources=@('src/core/Model.cpp','src/portable/QtProfile.cpp','src/ui/Window.cpp','src/ui/HostDialog.cpp','src/ui/MemberDialog.cpp','src/portable/DesktopLink.cpp','src/ui/UnlockDialog.cpp','build/release/qt/rcc.cpp')
+        $uiSources=@('src/core/Model.cpp','src/portable/QtProfile.cpp','src/ui/Window.cpp','src/ui/HostDialog.cpp','src/ui/HostSync.cpp','src/ui/MemberDialog.cpp','src/portable/DesktopLink.cpp','src/ui/UnlockDialog.cpp','build/release/qt/rcc.cpp')
         $clientSources=$uiSources+@('src/portable/App.cpp','src/ui/Main.cpp')
         & $zig c++ @qtFlags @clientSources -s @qtLibs -o "$out/squadlink"
         if($LASTEXITCODE){throw "Qt client build failed for $platform"}

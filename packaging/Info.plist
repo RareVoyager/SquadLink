@@ -8,8 +8,8 @@
   <key>CFBundleIdentifier</key><string>com.rarevoyager.squadlink</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>SquadLink.icns</string>
-  <key>CFBundleShortVersionString</key><string>1.3.0</string>
-  <key>CFBundleVersion</key><string>130</string>
+  <key>CFBundleShortVersionString</key><string>1.4.0</string>
+  <key>CFBundleVersion</key><string>140</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSLocalNetworkUsageDescription</key><string>连接游戏网后，查询受邀队员的游戏网 IP 和上次握手时间，并按需 Ping 队友。</string>

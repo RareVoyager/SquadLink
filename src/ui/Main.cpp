@@ -32,10 +32,11 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     app.setApplicationName("SquadLink");
 #ifdef _WIN32
-    app.setApplicationVersion("1.1.0");
+    app.setApplicationVersion("1.4.0");
     app.setWindowIcon(QIcon(":/app.ico"));
     const auto args = app.arguments();
-    const bool init = args.contains("--init-device");
+    const bool check = args.contains("--check-sync");
+    const bool init = args.contains("--init-device") || check;
     const bool resume = args.size() >= 3 && args[1] == "--resume";
     auto fail = [init](const QString& reason, int code) {
         if (!init) QMessageBox::critical(nullptr, "SquadLink", reason);
@@ -45,12 +46,13 @@ int main(int argc, char** argv) {
     if (dir.isEmpty() || !QDir().mkpath(dir)) return fail("无法建立用户配置目录。", 1);
     QLockFile lock(dir + "/session.lock");
     if (!lock.tryLock(resume ? 8000 : 0)) return fail("已有一个开黑链窗口，请先将它关闭。", 2);
-    if (resume && !QFile::exists(dir + "/device.bin"))
+    if ((resume || check) && !QFile::exists(dir + "/device.bin"))
         return fail("请使用同一 Windows 账号进行管理员授权。", 3);
     Native native;
     QString error;
     Profile profile(native, dir);
     if (!native.load(error) || !profile.initialize(error)) return fail(error, 4);
+    if (check) return checkRosterSync(profile);
     if (init) return 0;
     if (resume && (!profile.invite || args[2].toLatin1() != resumeId(profile)))
         return fail("提权后读取到的身份或邀请不一致，请重新打开并核对配置。", 5);
@@ -58,7 +60,7 @@ int main(int argc, char** argv) {
     window->show();
     return app.exec();
 #else
-    app.setApplicationVersion("1.3.0");
+    app.setApplicationVersion("1.4.0");
     app.setStyle("Fusion");
     app.setPalette(app.style()->standardPalette());
     app.setWindowIcon(QIcon(":/app.png"));

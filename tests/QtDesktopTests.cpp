@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Handoff.hpp"
+#include "RosterSync.hpp"
 #include "Window.h"
 #include "Desktop.h"
 #include <QApplication>
@@ -190,6 +191,35 @@ void screens(const Native& api) {
     button("host")->click();
     CHECK(profile.invite && profile.invite->slot == 11);
     CHECK(profile.loadRoom(error)->plan.peers[1] == plan.peers[0]);
+    auto saved = profile.loadRoom(error);
+    CHECK(saved);
+    auto binding = *saved;
+    binding.plan.peers[1].clear();
+    CHECK(writeAtomic(profile.dir + "/sync.host", binding.encode()));
+    auto desired = *saved;
+    desired.plan.peers[2] = deviceCode(newDevice());
+    int requests = 0;
+    bool acknowledged = false;
+    auto gateway = [&](QObject*, QString target, QByteArray payload, RosterReply complete) {
+        ++requests;
+        const bool expected = target == saved->endpoint &&
+                              payload.toStdString() == squad::sync::request(saved->plan, desired.plan);
+        complete(expected ? "OK\n" + QByteArray::fromStdString(desired.plan.encode())
+                          : QByteArray("ERR INVALID\n"));
+    };
+    QTimer::singleShot(40, [&] {
+        auto dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        dialog->findChild<QLineEdit*>("member13")->setText(QString::fromStdString(desired.plan.peers[2]));
+        dialog->findChild<QPushButton*>("issue13")->click();
+        acknowledged = bool(Invite::parse(api, QApplication::clipboard()->text().toLatin1(),
+                                          QByteArray::fromStdString(desired.plan.peers[2]), error));
+        shot(dialog, "host-sync");
+        dialog->reject();
+    });
+    editHost(profile, win.get(), gateway);
+    CHECK(requests == 1 && acknowledged && profile.loadRoom(error)->encode() == desired.encode());
+    std::cout << "Qt sync and invitation acknowledgement passed\n";
     win->close();
     std::cout << "Qt pairing, games, members, copy and host passed\n";
 }

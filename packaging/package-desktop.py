@@ -16,7 +16,7 @@ MAC = ROOT / '.cache/tools/portable/qtmac'
 MODULES = ('QtCore','QtDBus','QtGui','QtWidgets')
 DIST = ROOT / 'dist'
 PACK = ROOT / 'packaging'
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 
 def pack_tar(entries):
     buf = io.BytesIO()
@@ -60,7 +60,7 @@ Priority: optional
 Maintainer: SquadLink maintainers <noreply@users.noreply.github.com>
 Installed-Size: {sum((len(d)+1023)//1024 for _,d in files.values())}
 Depends: wireguard-tools, iproute2, iputils-ping, pkexec | policykit-1, libc6 (>= 2.35), libstdc++6, libgcc-s1, libqt6core6 (>= 6.4) | libqt6core6t64 (>= 6.4), libqt6gui6 (>= 6.4) | libqt6gui6t64 (>= 6.4), libqt6widgets6 (>= 6.4) | libqt6widgets6t64 (>= 6.4), qt6-qpa-plugins
-Recommends: fonts-noto-cjk
+Recommends: fonts-noto-cjk, openssh-client
 Description: Private WireGuard game network for up to seven devices
  Device-bound invitations, split routing, member list and per-player ping.
 """

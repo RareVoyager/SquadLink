@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Window.h"
+#include "RosterSync.hpp"
 #include <QApplication>
 #include <QClipboard>
 #include <QDialog>
@@ -18,6 +19,17 @@
 namespace {
 class HostDialog final : public QDialog {
     Profile& profile;
+    HostSync sync;
+    RosterTransport transport;
+    std::optional<Room> baseline;
+    bool pending = false;
+    void done(int result) override {
+        if (!pending) QDialog::done(result);
+    }
+    void busy(bool active);
+    void publish(const Room&, int, const QByteArray&, const QString&);
+    void readServer();
+    void setMembers(const Room&);
     QLineEdit *endpoint, *server, *targets;
     QSpinBox* port;
     std::array<QLineEdit*, 7> members{};
@@ -28,19 +40,21 @@ class HostDialog final : public QDialog {
     void exportPlan(bool config);
     void useRoom();
 
-public:
-    HostDialog(Profile&, const std::optional<Room>&, QWidget*);
+  public:
+    HostDialog(Profile&, const std::optional<Room>&, QWidget*, RosterTransport);
 };
 
-HostDialog::HostDialog(Profile& p, const std::optional<Room>& saved, QWidget* parent)
-    : QDialog(parent), profile(p) {
+HostDialog::HostDialog(Profile& p, const std::optional<Room>& saved, QWidget* parent,
+                       RosterTransport submit)
+    : QDialog(parent), profile(p), sync(p), transport(std::move(submit)),
+      baseline(saved ? saved : sync.pin) {
     setObjectName("owner");
     setWindowTitle("房主管理 · SquadLink");
     setMinimumWidth(638);
     auto root = new QVBoxLayout(this);
     root->setContentsMargins(23, 19, 23, 19);
     root->setSpacing(9);
-    auto title = new QLabel("管理游戏网");
+    auto title = new QLabel(sync.enabled ? "管理游戏网  ·  自动同步" : "管理游戏网");
     title->setObjectName("heading");
     root->addWidget(title);
     auto form = new QGridLayout;
@@ -66,7 +80,9 @@ HostDialog::HostDialog(Profile& p, const std::optional<Room>& saved, QWidget* pa
     form->addWidget(targets, 2, 1, 1, 2);
     form->setColumnStretch(1, 1);
     root->addLayout(form);
-    auto help = new QLabel("成员  /  共 7 个位置　　清空设备码并重新部署配置可移除成员");
+    auto help =
+        new QLabel(sync.enabled ? "成员  /  共 7 个位置　　清空设备码后保存即可移除，提交前会请你确认。"
+                                : "成员  /  共 7 个位置　　清空设备码并重新部署配置可移除成员");
     help->setObjectName("muted");
     root->addWidget(help);
     auto rows = new QGridLayout;
@@ -111,6 +127,7 @@ HostDialog::HostDialog(Profile& p, const std::optional<Room>& saved, QWidget* pa
     identity->setTextInteractionFlags(Qt::TextSelectableByMouse);
     root->addWidget(identity);
     note = new QLabel;
+    note->setObjectName("syncNotice");
     note->setWordWrap(true);
     note->setMinimumHeight(36);
     root->addWidget(note);
@@ -125,6 +142,26 @@ HostDialog::HostDialog(Profile& p, const std::optional<Room>& saved, QWidget* pa
     connect(use, &QPushButton::clicked, this, [this] { useRoom(); });
     actions->addWidget(plan);
     actions->addWidget(config);
+    if (sync.enabled) {
+        auto read = new QPushButton("读取服务器名单");
+        read->setObjectName("readRoster");
+        connect(read, &QPushButton::clicked, this, [this] { readServer(); });
+        actions->addWidget(read);
+        if (sync.pin) {
+            setMembers(saved && sync.permits(*saved) ? *saved : *sync.pin);
+            endpoint->setReadOnly(true);
+            port->setEnabled(false);
+            server->setReadOnly(true);
+            targets->setEnabled(false);
+            notice(saved && !sync.permits(*saved)
+                       ? "本机房间与同步设置不符，请先读取服务器名单。"
+                       : "复制邀请或保存时自动同步整份名单。服务器确认生效后才会复制邀请。");
+        } else {
+            read->setEnabled(false);
+            use->setEnabled(false);
+            notice("本机同步设置异常或房主身份不符，已停止自动同步。", true);
+        }
+    }
     actions->addStretch();
     actions->addWidget(use);
     root->addLayout(actions);
@@ -175,13 +212,112 @@ void HostDialog::copyFor(int slot) {
     }
     auto check =
         Invite::parse(profile.api, token, QByteArray::fromStdString(r->plan.peers[slot - 11]), error);
-    if (!check || !profile.saveRoom(*r, error)) {
+    if (!check) {
         notice(error, true);
         return;
     }
-    identity->setText("房主指纹  " + check->fingerprint());
-    QApplication::clipboard()->setText(QString::fromLatin1(token));
-    notice(QString("已复制 .%1 的专属邀请。新成员需在服务器更新配置后才能联机。").arg(slot));
+    publish(*r, slot, token, check->fingerprint());
+}
+
+void HostDialog::setMembers(const Room& r) {
+    endpoint->setText(r.endpoint);
+    port->setValue(static_cast<int>(r.plan.port));
+    server->setText(QString::fromStdString(r.plan.server));
+    targets->clear();
+    for (int i = 1; i < 7; ++i)
+        members[i]->setText(QString::fromStdString(r.plan.peers[i]));
+}
+
+void HostDialog::busy(bool active) {
+    pending = active;
+    setEnabled(!active);
+    if (active) notice("正在通过 SSH 核对服务器名单，请稍候…");
+}
+
+void HostDialog::readServer() {
+    if (pending || !sync.pin) return;
+    if (QMessageBox::question(this, "读取服务器名单",
+                              "将用服务器的名单替换本机房间名单和未保存的编辑，不会修改服务器。继续吗？",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    busy(true);
+    transport(this, sync.pin->endpoint, QByteArray::fromStdString(squad::sync::readRequest(sync.pin->plan)),
+              [this](QByteArray response) {
+                  busy(false);
+                  QString error;
+                  const auto room = sync.response(response, error);
+                  if (!room || !profile.saveRoom(*room, error)) {
+                      notice(error, true);
+                      return;
+                  }
+                  baseline = room;
+                  setMembers(*room);
+                  notice("已读取并保存服务器名单，请核对各位置。");
+              });
+}
+
+void HostDialog::publish(const Room& r, int slot, const QByteArray& token, const QString& fingerprint) {
+    if (pending) return;
+    auto complete = [this, r, slot, token, fingerprint] {
+        QString error;
+        if (!profile.saveRoom(r, error)) {
+            notice(sync.enabled ? "服务器已同步，本机保存失败。请先读取服务器名单。" : error, true);
+            return;
+        }
+        baseline = r;
+        if (slot == 11) {
+            if (!profile.accept(token, error)) {
+                notice(error, true);
+                return;
+            }
+            accept();
+            return;
+        }
+        identity->setText("房主指纹  " + fingerprint);
+        QApplication::clipboard()->setText(QString::fromLatin1(token));
+        notice((sync.enabled ? QString("服务器已同步，已复制 .%1 的专属邀请。")
+                             : QString("已复制 .%1 的专属邀请。新成员需在服务器更新配置后才能联机。"))
+                   .arg(slot));
+    };
+    if (!sync.enabled) {
+        complete();
+        return;
+    }
+    if (!baseline || !sync.permits(*baseline) || !sync.permits(r)) {
+        notice("房主或网关与同步设置不符，未发送。请核对本机设置或读取服务器名单。", true);
+        return;
+    }
+    QStringList changes;
+    bool confirm = false;
+    for (int i = 1; i < 7; ++i) {
+        const auto& old = baseline->plan.peers[i];
+        const auto& key = r.plan.peers[i];
+        if (old == key) continue;
+        confirm |= !old.empty() || (slot != 11 && slot != i + 11);
+        changes << QString("%1  10.77.48.%2")
+                       .arg(key.empty()   ? "移除"
+                            : old.empty() ? "新增"
+                                          : "替换")
+                       .arg(i + 11);
+    }
+    if (confirm &&
+        QMessageBox::question(this, "确认同步成员",
+                              "以下变更会立即生效，移除或替换的设备将失去访问权限。\n\n" +
+                                  changes.join("\n") + "\n\n继续同步吗？",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    busy(true);
+    auto payload = QByteArray::fromStdString(squad::sync::request(baseline->plan, r.plan));
+    transport(this, sync.pin->endpoint, payload, [this, r, complete](QByteArray response) {
+        busy(false);
+        QString error;
+        const auto actual = sync.response(response, error);
+        if (!actual || actual->encode() != r.encode()) {
+            notice(error.isEmpty() ? "服务器返回的名单不一致，请读取服务器名单再核对。" : error, true);
+            return;
+        }
+        complete();
+    });
 }
 
 void HostDialog::exportPlan(bool config) {
@@ -194,14 +330,15 @@ void HostDialog::exportPlan(bool config) {
                                      config ? "WireGuard 配置 (*.conf)" : "SquadLink 名单 (*.plan)");
     if (filename.isEmpty()) return;
     QString error;
-    if (!profile.saveRoom(*r, error)) {
+    if (!sync.enabled && !profile.saveRoom(*r, error)) {
         notice(error, true);
         return;
     }
     if (!writeAtomic(filename, QByteArray::fromStdString(config ? r->plan.config() : r->plan.encode())))
         notice("写入失败，请检查文件权限。", true);
     else
-        notice("已导出到本机，不含私钥。请按部署说明在服务器上应用配置。");
+        notice(sync.enabled ? "仅导出到本机，未修改服务器。"
+                            : "已导出到本机，不含私钥。请按部署说明在服务器上应用配置。");
 }
 
 void HostDialog::useRoom() {
@@ -209,21 +346,21 @@ void HostDialog::useRoom() {
     if (!r) return;
     QString error;
     auto token = profile.issue(*r, 11, error);
-    if (token.isEmpty() || !profile.saveRoom(*r, error) || !profile.accept(token, error)) {
+    if (token.isEmpty()) {
         notice(error, true);
         return;
     }
-    accept();
+    publish(*r, 11, token, {});
 }
 } // namespace
 
-bool editHost(Profile& p, QWidget* parent) {
+bool editHost(Profile& p, QWidget* parent, RosterTransport submit) {
     QString error;
     const auto saved = p.loadRoom(error);
     if (!error.isEmpty()) {
         QMessageBox::warning(parent, "房主管理", error);
         return false;
     }
-    HostDialog dialog(p, saved, parent);
+    HostDialog dialog(p, saved, parent, std::move(submit));
     return dialog.exec() == QDialog::Accepted;
 }

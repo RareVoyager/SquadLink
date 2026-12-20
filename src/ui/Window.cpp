@@ -110,7 +110,8 @@ Window::Window(Profile& p, bool resume, bool withRelay)
     connect(host, &QPushButton::clicked, this, [this] {
         if (editHost(user, this)) {
             pairing(false);
-            notice("本机已设为房主。部署最新服务器配置后即可连接。");
+            notice(HostSync(user).enabled ? "服务器名单已同步，本机已设为房主。"
+                                          : "本机已设为房主。部署最新服务器配置后即可连接。");
         }
     });
     pairing(!p.invite);

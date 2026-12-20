@@ -4,12 +4,12 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(SquadLink
-    VERSION 1.1.0
+    VERSION 1.4.0
     DESCRIPTION "轻量级好友 Steam 异地联机客户端（C++20 / Qt 6 / WireGuardNT）"
     LANGUAGES CXX
 )
 
-set(SQUADLINK_UI_SOURCES src/ui/HostDialog.cpp src/ui/Window.cpp src/ui/Window.h
+set(SQUADLINK_UI_SOURCES src/ui/HostDialog.cpp src/ui/HostSync.cpp src/ui/HostSync.h src/ui/Window.cpp src/ui/Window.h
     src/ui/MemberDialog.cpp src/ui/MemberDialog.h src/ui/Banner.h src/ui/WindowLink.h)
 
 if(UNIX)
@@ -198,7 +198,7 @@ if(BUILD_TESTING)
     set_target_properties(SquadTests PROPERTIES AUTORCC ON)
     target_link_libraries(SquadTests PRIVATE SquadUi)
     add_dependencies(SquadTests SquadLink squadctl PortableContract)
-    foreach(test identity invitations membership routes server lifecycle retries ui hostUi adminCli roster memberTraffic membersUi rosterAccess nativeOffline portableInvite portableConfig portableHost)
+    foreach(test syncServer syncUi identity invitations membership routes server lifecycle retries ui hostUi adminCli roster memberTraffic membersUi rosterAccess nativeOffline portableInvite portableConfig portableHost)
         add_test(NAME ${test} COMMAND SquadTests ${test})
         set_tests_properties(${test} PROPERTIES TIMEOUT 20
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins")

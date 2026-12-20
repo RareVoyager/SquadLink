@@ -11,7 +11,8 @@ install(FILES
     "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/COPYING.EXCEPTION"
     "${CMAKE_SOURCE_DIR}/README.md"
     DESTINATION .)
-install(FILES "${CMAKE_SOURCE_DIR}/docs/Server.md" "${CMAKE_SOURCE_DIR}/docs/Acceptance.md" DESTINATION docs)
+install(FILES "${CMAKE_SOURCE_DIR}/docs/Server.md" "${CMAKE_SOURCE_DIR}/docs/Acceptance.md"
+    "${CMAKE_SOURCE_DIR}/docs/Desktop.md" "${CMAKE_SOURCE_DIR}/docs/DesktopAcceptance.md" DESTINATION docs)
 install(FILES "${_bin}/platforms/qwindows.dll" DESTINATION platforms)
 install(FILES "${_bin}/imageformats/qico.dll" DESTINATION imageformats)
 install(FILES "${_bin}/styles/qmodernwindowsstyle.dll" DESTINATION styles OPTIONAL)

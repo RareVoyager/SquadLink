@@ -92,6 +92,7 @@ Desktop.ini
 fixture/
 *.key
 *.slv
+sync.host
 device.bin
 owner.bin
 room.bin

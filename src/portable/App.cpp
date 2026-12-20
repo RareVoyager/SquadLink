@@ -131,7 +131,7 @@ int desktopCommand(int argc, char** argv) {
     try {
         require(sodium_init() >= 0, "无法初始化安全组件。");
         if (cmd == "--version") {
-            std::cout << "SquadLink 1.3.0\n";
+            std::cout << "SquadLink 1.4.0\n";
             return 0;
         }
         if (cmd == "--help") {

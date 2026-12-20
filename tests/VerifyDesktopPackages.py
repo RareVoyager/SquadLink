@@ -92,7 +92,7 @@ def verify_mach(data,files,contents,main=False):
             assert any('QtWidgets.framework' in lib for lib in dylibs)
     return hashes
 
-deb = dict(ar_members(out / 'squadlink_1.3.0_amd64.deb'))
+deb = dict(ar_members(out / 'squadlink_1.4.0_amd64.deb'))
 assert deb['debian-binary']==b'2.0\n'
 with tarfile.open(fileobj=io.BytesIO(deb['control.tar.gz'])) as t:
     ctl=t.extractfile('./control').read()
@@ -108,11 +108,11 @@ with tarfile.open(fileobj=io.BytesIO(deb['data.tar.gz'])) as t:
         verify_elf(t.extractfile(exe).read(),exe=='./usr/bin/squadlink')
     assert b'Exec=/usr/bin/squadlink gui' in t.extractfile('./usr/share/applications/squadlink.desktop').read()
 print('Debian amd64 Qt client and static helper OK')
-with zipfile.ZipFile(out / 'SquadLink-1.3.0-macOS-universal.zip') as z:
+with zipfile.ZipFile(out / 'SquadLink-1.4.0-macOS-universal.zip') as z:
     assert z.testzip() is None
     base='SquadLink.app/Contents/'
     info=plistlib.loads(z.read(base+'Info.plist'))
-    assert info['CFBundleShortVersionString']=='1.3.0'
+    assert info['CFBundleShortVersionString']=='1.4.0'
     assert base+'_CodeSignature/CodeResources' in z.namelist()
     exe=base+'MacOS/'+info['CFBundleExecutable']
     assert (z.getinfo(exe).external_attr>>16)&0o777 == 0o755
@@ -130,4 +130,4 @@ with zipfile.ZipFile(out / 'SquadLink-1.3.0-macOS-universal.zip') as z:
     for name in ('PlugIns/platforms/libqcocoa.dylib','PlugIns/imageformats/libqico.dylib'):
         assert nested[name]['cdhash'] in verify_mach(contents[name],{},contents)
     print('macOS x64 + arm64 app, Qt frameworks, plugins, ad hoc code pages and dependencies OK')
-    assert all(not n.endswith(('.key','.conf','.slv','.plan','.bin')) for n in z.namelist() if n!=base+'Resources/qt.conf')
+    assert all(not n.endswith(('.key','.conf','.slv','.plan','.bin','sync.host')) for n in z.namelist() if n!=base+'Resources/qt.conf')
