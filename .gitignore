@@ -86,3 +86,17 @@ Testing/
 *.user
 Thumbs.db
 Desktop.ini
+
+
+# Local device, invitation and deployment material
+fixture/
+*.key
+*.slv
+device.bin
+owner.bin
+room.bin
+invite.bin
+choice.bin
+endpoint.txt
+*.plan
+squadlink.conf

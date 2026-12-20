@@ -4,12 +4,21 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(SquadLink
-    VERSION 0.1.0
-    DESCRIPTION "轻量级好友 Steam 异地联机客户端（C++17 / Qt 6 / WireGuardNT）"
+    VERSION 1.1.0
+    DESCRIPTION "轻量级好友 Steam 异地联机客户端（C++20 / Qt 6 / WireGuardNT）"
     LANGUAGES CXX
 )
 
-# 仅支持 Windows x64 平台（依赖 WireGuardNT 驱动桥接与 x64 第三方预编译库）
+set(SQUADLINK_UI_SOURCES src/ui/HostDialog.cpp src/ui/Window.cpp src/ui/Window.h
+    src/ui/MemberDialog.cpp src/ui/MemberDialog.h src/ui/Banner.h src/ui/WindowLink.h)
+
+if(UNIX)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+    include(cmake/Desktop.cmake)
+    return()
+endif()
+
+# Windows 版依赖 WireGuardNT 驱动桥接与 x64 第三方预编译库。
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "SquadLink 目前仅支持 Windows x64 构建，请确认已选用 64 位编译器工具链。")
 endif()
@@ -22,7 +31,7 @@ endif()
 option(SQUADLINK_DEPLOY_RUNTIME "自动部署 Qt6 运行库、wireguard.dll 及许可证到输出目录" ON)
 
 # 全局 C++ 标准设定
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -34,7 +43,19 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 # ----------------------------------------------------------------------------
 # 1. 查找 Qt 6（可通过 CMAKE_PREFIX_PATH 或 CMakePresets.json 指定安装目录）
 # ----------------------------------------------------------------------------
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+# CMake 3.31 can decode UTF-8 output from Simplified Chinese cl.exe as CP936.
+# Repair only the misdetected /showIncludes marker, leaving other locales alone.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    string(HEX "${CMAKE_CL_SHOWINCLUDES_PREFIX}" _includes_hex)
+    if(_includes_hex MATCHES "^e5a889e384a6e589b03a20")
+        set(CMAKE_CL_SHOWINCLUDES_PREFIX "注意: 包含文件:  ")
+        set(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "${CMAKE_CL_SHOWINCLUDES_PREFIX}")
+    endif()
+endif()
+
+include(CTest)
+add_subdirectory(server)
 
 # ----------------------------------------------------------------------------
 # 2. 封装 3rdparty/ 下的第三方依赖为标准 IMPORTED Target
@@ -111,47 +132,33 @@ add_custom_command(
 # ----------------------------------------------------------------------------
 # 5. 目标 2：SquadLink（Qt 6 Widgets 桌面主程序 -> SquadLink.exe）
 # ----------------------------------------------------------------------------
+add_library(SquadCore STATIC
+    src/core/Native.cpp src/core/Native.h
+    src/core/Model.cpp src/core/Model.h
+    src/core/MemberNetwork.cpp src/core/MemberNetwork.h
+    src/core/Connection.cpp src/core/Connection.h
+    "${SQUADLINK_DIGEST_HEADER}"
+)
+# The runtime refuses to load a DLL if this digest is stale. Keep a direct build edge.
+set_property(SOURCE src/core/Native.cpp APPEND PROPERTY OBJECT_DEPENDS "${SQUADLINK_DIGEST_HEADER}")
+set_target_properties(SquadCore PROPERTIES AUTOMOC ON)
+target_include_directories(SquadCore PUBLIC src/core server PRIVATE "${SQUADLINK_GENERATED_DIR}")
+target_link_libraries(SquadCore PUBLIC Qt6::Core PRIVATE crypt32 bcrypt iphlpapi ws2_32)
+target_compile_definitions(SquadCore PUBLIC UNICODE _UNICODE)
+target_compile_options(SquadCore PUBLIC /utf-8 /permissive- /Zc:__cplusplus /W4)
+
+add_library(SquadUi STATIC ${SQUADLINK_UI_SOURCES} src/ui/WindowsLink.cpp)
+target_include_directories(SquadUi PUBLIC src/ui)
+target_link_libraries(SquadUi PUBLIC SquadCore Qt6::Widgets PRIVATE shell32 advapi32)
+
 add_executable(SquadLink WIN32
     src/ui/Main.cpp
     resources/resources.qrc
     resources/app.rc
-    "${SQUADLINK_DIGEST_HEADER}"
 )
-
-# 仅对 Qt 主程序开启 AUTOMOC 与 AUTORCC，保持 SquadTunnel 纯净无 Qt 依赖
-set_target_properties(SquadLink PROPERTIES
-    AUTOMOC ON
-    AUTORCC ON
-)
-
-target_include_directories(SquadLink PRIVATE
-    "${SQUADLINK_GENERATED_DIR}"
-)
-
-target_link_libraries(SquadLink PRIVATE
-    Qt6::Widgets
-    crypt32
-    user32
-    shell32
-)
-
-target_compile_definitions(SquadLink PRIVATE
-    UNICODE
-    _UNICODE
-    $<$<CONFIG:Release>:QT_NO_DEBUG>
-)
-
-if(MSVC)
-    target_compile_options(SquadLink PRIVATE
-        /utf-8
-        /permissive-
-        /Zc:__cplusplus
-        /W3
-    )
-    target_link_options(SquadLink PRIVATE
-        $<$<CONFIG:Release>:/OPT:REF;/OPT:ICF>
-    )
-endif()
+set_target_properties(SquadLink PROPERTIES AUTOMOC ON AUTORCC ON)
+target_link_libraries(SquadLink PRIVATE SquadUi)
+target_link_options(SquadLink PRIVATE $<$<CONFIG:Release>:/OPT:REF;/OPT:ICF>)
 
 # ----------------------------------------------------------------------------
 # 6. 构建后自动部署运行所需 DLL、Qt 插件与许可证文件
@@ -173,3 +180,29 @@ if(SQUADLINK_DEPLOY_RUNTIME)
         VERBATIM
     )
 endif()
+
+if(BUILD_TESTING)
+    add_executable(TunnelTests tests/TunnelTests.cpp src/tunnel/Tunnel.cpp)
+    target_include_directories(TunnelTests PRIVATE src/tunnel)
+    target_compile_definitions(TunnelTests PRIVATE SQUADLINK_TESTING)
+    target_compile_options(TunnelTests PRIVATE /utf-8 /W4)
+    set_target_properties(TunnelTests PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    target_link_libraries(TunnelTests PRIVATE SquadLink::libsodium SquadLink::wireguard_nt advapi32 bcrypt)
+    add_test(NAME adapterRollback COMMAND TunnelTests)
+    add_executable(PortableContract tests/PortableContract.cpp)
+    target_include_directories(PortableContract PRIVATE src/portable server)
+    target_link_libraries(PortableContract PRIVATE SquadLink::libsodium)
+    target_compile_options(PortableContract PRIVATE /utf-8 /W4)
+    set_target_properties(PortableContract PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    add_executable(SquadTests tests/Tests.cpp resources/resources.qrc)
+    set_target_properties(SquadTests PROPERTIES AUTORCC ON)
+    target_link_libraries(SquadTests PRIVATE SquadUi)
+    add_dependencies(SquadTests SquadLink squadctl PortableContract)
+    foreach(test identity invitations membership routes server lifecycle retries ui hostUi adminCli roster memberTraffic membersUi rosterAccess nativeOffline portableInvite portableConfig portableHost)
+        add_test(NAME ${test} COMMAND SquadTests ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 20
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins")
+    endforeach()
+endif()
+
+include(cmake/Packaging.cmake)

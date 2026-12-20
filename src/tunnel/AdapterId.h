@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include <guiddef.h>
+
+inline constexpr GUID squadLinkAdapterId = {
+    0xdda518ff, 0x09f6, 0x4703, {0x81, 0xe2, 0x48, 0x9a, 0x14, 0xc9, 0x3b, 0xfa}};

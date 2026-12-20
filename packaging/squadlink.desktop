@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SquadLink
+Name[zh_CN]=SquadLink 开黑链
+Comment=Private WireGuard game network
+Comment[zh_CN]=连接游戏网，查看队员与延迟
+Exec=/usr/bin/squadlink gui
+TryExec=/usr/bin/squadlink
+Icon=squadlink
+Terminal=false
+Categories=Network;Game;
+StartupNotify=false

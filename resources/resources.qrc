@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/">
     <file alias="app.ico">app.ico</file>
+    <file alias="app.png">../packaging/squadlink.png</file>
   </qresource>
 </RCC>

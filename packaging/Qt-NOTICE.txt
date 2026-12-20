@@ -1,0 +1,8 @@
+SquadLink for macOS uses the unmodified shared Qt 6.8.3 frameworks and plugins
+from Qt Base (Qt Core, DBus, GUI, Widgets, Cocoa and ICO).
+Copyright The Qt Company Ltd. and the respective Qt contributors.
+Distributed under the GNU Lesser General Public License version 3.
+See Qt-LGPL-3.0.txt and LICENSE. The libraries can be replaced with compatible
+builds. After replacement the modified bundle may need to be signed again.
+Qt Base source including copyright notices and third-party licenses
+https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
