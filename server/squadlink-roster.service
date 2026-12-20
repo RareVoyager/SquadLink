@@ -1,0 +1,24 @@
+[Unit]
+Description=SquadLink private read-only roster
+BindsTo=squadlink-wg.service
+PartOf=squadlink-wg.service
+After=squadlink-wg.service
+
+[Service]
+ExecStart=/opt/squadlink/bin/roster-start
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+LimitCORE=0
+MemoryLimit=32M
+CPUQuota=10%
+Nice=10
+KillMode=control-group
+Restart=on-failure
+RestartSec=6
+StartLimitInterval=60
+StartLimitBurst=3
+
+[Install]
+WantedBy=squadlink-wg.service
