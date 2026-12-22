@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // One request per authenticated SSH session. No listener and no user-supplied command or path.
 #include "RosterSync.hpp"
 #include "../src/portable/Process.hpp"

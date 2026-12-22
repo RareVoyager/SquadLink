@@ -1,0 +1,25 @@
+[Unit]
+Description=SquadLink membership requests (loopback)
+After=network.target
+
+[Service]
+Type=simple
+User=squadlink-rooms
+Group=squadlink-rooms
+EnvironmentFile=/etc/squadlink/rooms.env
+ExecStart=/opt/squadlink/bin/squadlink-rooms
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/squadlink/rooms
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

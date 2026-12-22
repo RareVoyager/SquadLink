@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #pragma once
 #include "Native.h"
+#include "Games.h"
 #include "Plan.hpp"
 #include <QStringList>
 #include <optional>
@@ -30,6 +31,10 @@ struct Room {
 
 namespace squad::desktop { struct Vault; }
 
+struct RoomAccount {
+    QString userId, origin, room, recovery;
+};
+
 class Profile {
 public:
 #ifdef _WIN32
@@ -44,6 +49,10 @@ public:
     bool initialize(QString& error);
     bool accept(const QByteArray& token, QString& error);
     bool saveGame(int choice);
+    QByteArray pendingJoin() const;
+    bool savePendingJoin(const QByteArray&);
+    std::optional<RoomAccount> account() const;
+    bool saveAccount(const RoomAccount&);
     bool saveRoom(const Room& room, QString& error);
     QByteArray issue(const Room& room, int slot, QString& error);
     std::optional<Room> loadRoom(QString& error) const;
@@ -52,7 +61,11 @@ public:
     const Native& api;
     const QString dir;
     std::optional<Invite> invite;
-    int game = 2;
+    int game = static_cast<int>(games::defaultId);
+    const games::Game& selectedGame() const {
+        if (auto current = games::find(game)) return *current;
+        return *games::find(static_cast<int>(games::defaultId));
+    }
     QString warning;
 
 private:

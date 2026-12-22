@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "Handoff.hpp"
 #include "RosterSync.hpp"
 #include "Window.h"
@@ -161,12 +161,18 @@ void screens(const Native& api) {
     button("save")->click();
     CHECK(profile.invite && profile.invite->slot == 12 && vault.token == token &&
           pages->currentIndex() == 1);
-    auto games = win->findChildren<QPushButton*>("game");
-    CHECK(games.size() == 3);
-    for (int i = 0; i < 3; i++) {
-        games[i]->click();
-        CHECK(profile.game == i && games[i]->isChecked());
-        CHECK(button("copyHost")->isVisible() == (i == 0));
+    auto tabs = win->findChildren<QPushButton*>("game");
+    CHECK(size_t(tabs.size()) == games::catalog.size());
+    for (const auto& game : games::catalog) {
+        auto b = tabs.takeFirst();
+        b->click();
+        CHECK(profile.selectedGame().id == game.id && b->isChecked());
+        CHECK(button("copyHost")->isVisible() == bool(game.directPort));
+        CHECK(button("launchGame")->isVisible() == bool(game.steamApp));
+        if (game.codeLetters) {
+            button("codeMode")->click();
+            CHECK(button("exchangeCode")->isVisible() && !button("exchangeCode")->isEnabled());
+        }
     }
     CHECK(!win->findChild<QCheckBox*>("relay")->isEnabled());
     CHECK(button("go")->text() == "连接游戏网");

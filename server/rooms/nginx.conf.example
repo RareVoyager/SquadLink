@@ -1,0 +1,15 @@
+# In the nginx http block, outside server blocks. Use a dedicated HTTPS hostname.
+limit_req_zone $binary_remote_addr zone=sl_rooms:1m rate=3r/s;
+
+# Move this location into that hostname's existing TLS server block.
+# Set proxy_pass to the same loopback port as SL_HTTP_PORT.
+# location ~ ^/v1/(join|status|cancel)$ {
+#     limit_except POST { deny all; }
+#     limit_req zone=sl_rooms burst=10 nodelay;
+#     limit_req_status 429;
+#     client_max_body_size 4k;
+#     proxy_read_timeout 10s;
+#     proxy_pass http://127.0.0.1:8787;
+#     proxy_cache off;
+#     proxy_set_header Host localhost;
+# }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "Network.hpp"
 #include "Vault.hpp"
 #include "WindowLink.h"
@@ -11,6 +11,12 @@
 #include <QMessageBox>
 #include <QPushButton>
 #endif
+
+unsigned gameInterface(int self, int target) {
+    if (!squad::roster::canPing(self, target)) return 0;
+    auto nic = squad::desktop::interfaceFor(self);
+    return nic.empty() ? 0 : if_nametoindex(nic.c_str());
+}
 
 std::optional<squad::roster::Ages> fetchRoster(int self) {
     return squad::desktop::members(self);
@@ -192,7 +198,7 @@ WindowLink::WindowLink(Profile& profile, QWidget* widget, Changed callback)
     : state(std::make_unique<State>(profile, widget, std::move(callback))) {
 }
 WindowLink::~WindowLink() = default;
-void WindowLink::begin(bool, bool) {
+void WindowLink::begin(LinkOptions) {
     state->begin();
 }
 void WindowLink::stop() {

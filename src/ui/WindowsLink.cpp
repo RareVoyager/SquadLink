@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "WindowLink.h"
 #include "Window.h"
 #include "Connection.h"
@@ -32,12 +32,12 @@ bool isAdmin() {
     return enabled;
 }
 
-DWORD elevate(QWidget* window, const Profile& profile, bool relay) {
+DWORD elevate(QWidget* window, const Profile& profile, LinkOptions options) {
     const auto path = QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
     const auto hash = resumeId(profile);
     if (hash.isEmpty()) return ERROR_INVALID_DATA;
-    const auto args =
-        (QString("--resume ") + QString::fromLatin1(hash) + (relay ? " --relay" : "")).toStdWString();
+    const auto args = (QString("--resume ") + QString::fromLatin1(hash) +
+                       (options.relay ? " --relay" : "") + (options.byCode ? " --code-mode" : "")).toStdWString();
     SHELLEXECUTEINFOW info{};
     info.cbSize = sizeof info;
     info.hwnd = reinterpret_cast<HWND>(window->winId());
@@ -58,13 +58,13 @@ struct WindowLink::State {
         QObject::connect(&service, &LinkService::changed, &service,
                          [this](int stage, QString message) { changed({Stage(stage), message}); });
     }
-    void start(bool useRelay, bool resumed) {
+    void start(LinkOptions options) {
         if (!isAdmin()) {
-            if (resumed) {
+            if (options.resumed) {
                 changed({Stage::Failed, "未能获取管理员权限。"});
                 return;
             }
-            const DWORD rc = elevate(parent, user, useRelay);
+            const DWORD rc = elevate(parent, user, options);
             if (!rc) {
                 parent->close();
                 return;
@@ -74,15 +74,15 @@ struct WindowLink::State {
             return;
         }
         changed({Stage::Starting, "正在创建临时游戏网卡…"});
-        service.begin(*user.invite, useRelay);
+        service.begin(*user.invite, options.relay);
     }
 };
 WindowLink::WindowLink(Profile& p, QWidget* widget, Changed cb)
     : state(std::make_unique<State>(p, widget, std::move(cb))) {
 }
 WindowLink::~WindowLink() = default;
-void WindowLink::begin(bool relay, bool resumed) {
-    state->start(relay, resumed);
+void WindowLink::begin(LinkOptions options) {
+    state->start(options);
 }
 void WindowLink::stop() {
     state->service.stop();

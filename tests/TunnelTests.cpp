@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "TunnelPlatform.h"

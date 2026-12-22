@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "Connection.h"
 #include "Roster.hpp"
 #include "RosterSync.hpp"
@@ -7,6 +7,11 @@
 #include <QClipboard>
 #include <QElapsedTimer>
 #include "Window.h"
+#include "RoomService.h"
+#include "Theme.h"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include "GamePanel.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QCryptographicHash>
@@ -22,6 +27,7 @@
 #include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTableWidget>
 #include <QDialog>
 #include <iostream>
 #include <stdexcept>
@@ -482,6 +488,180 @@ void ui(Pair& p) {
     CHECK(stack->currentIndex() == 0);
     window->close();
 }
+// In-memory transport exercises both sides without a gateway or a Steam installation.
+struct GameWire {
+    struct Port final : games::LobbySocket {
+        GameWire& wire;
+        int self;
+        Port(GameWire& wire, int self) : wire(wire), self(self) {}
+        bool send(const games::Datagram& packet) override {
+            if (packet.slot != (self == 11 ? 12 : 11) ||
+                packet.port != (self == 11 ? 45678 : games::lobbyPort)) return false;
+            wire.queue[packet.slot - 11].push_back({self, quint16(self == 11 ? games::lobbyPort : 45678),
+                                                    packet.data});
+            return true;
+        }
+        std::optional<games::Datagram> receive() override {
+            auto& pending = wire.queue[self - 11];
+            if (pending.empty()) return {};
+            return pending.takeFirst();
+        }
+    };
+    QList<games::Datagram> queue[2];
+    games::LobbyCode::Open open = [this](int self) { return std::make_unique<Port>(*this, self); };
+};
+
+void gameCatalog(Pair& p) {
+    using namespace games;
+    CHECK(!find(-1) && !find(256) && !find(3));
+    for (const auto& game : catalog) {
+        CHECK(find(int(game.id)) == &game);
+        CHECK(p.guest.saveGame(int(game.id)));
+        Profile loaded(p.native, p.guest.dir);
+        CHECK(loaded.initialize(p.why) && loaded.selectedGame().id == game.id);
+    }
+    const auto& chicken = *find(0);
+    CHECK(chicken.id == Id::ChickenHorse && chicken.launchUrl() == QUrl("steam://run/386940"));
+    CHECK(chicken.directPort == 17778 && chicken.playerLimit == 4 && !chicken.relay);
+    CHECK(!find(1)->relay && find(2)->relay && find(2)->launchUrl().isEmpty());
+    CHECK(chicken.normalizeCode("  tEst\n") == "TEST");
+    for (const auto& bad : {"", "ABC", "ABCDE", "A2CD", "A BC", "ＡＢＣＤ", "PL1.test"})
+        CHECK(chicken.normalizeCode(bad).isEmpty());
+    CHECK(find(1)->normalizeCode("TEST").isEmpty());
+}
+
+void lobbyCodes(Pair&) {
+    using namespace games;
+    GameWire wire;
+    LobbyCode host(wire.open), guest(wire.open);
+    const auto game = Id::ChickenHorse;
+    CHECK(!host.start(game, 11) && !host.start(game, 18, "CODE"));
+    CHECK(!guest.start(game, 12, "CODE") && !guest.start(Id::PlateUp, 12));
+    CHECK(host.start(game, 11, "cOdE") && guest.start(game, 12));
+    CHECK(!guest.poll(0) && wire.queue[0].size() == 1);
+    auto query = wire.queue[0].takeFirst();
+    wire.queue[0].append({0, query.port, query.data});
+    wire.queue[0].append({12, query.port, "wrong game"});
+    wire.queue[0].append({12, query.port, query.data + "!"});
+    CHECK(!host.poll(0) && wire.queue[1].isEmpty());
+    CHECK(!guest.poll(799) && wire.queue[0].isEmpty());
+    CHECK(!guest.poll(800) && !host.poll(810) && wire.queue[1].size() == 1);
+    auto reply = wire.queue[1].takeFirst();
+    wire.queue[1].append({13, reply.port, reply.data});
+    wire.queue[1].append({11, 1, reply.data});
+    wire.queue[1].append({11, reply.port, reply.data.chopped(4) + "AAA1"});
+    CHECK(!guest.poll(820) && guest.active());
+    wire.queue[1].append(reply);
+    CHECK(guest.poll(830) == QString("CODE") && !guest.active());
+    CHECK(guest.start(game, 12));
+    wire.queue[1].append(reply); // Previous request must not satisfy a new fetch.
+    CHECK(!guest.poll(0) && guest.active());
+    CHECK(guest.poll(2400) == QString{} && !guest.active());
+    CHECK(host.poll(600000) == QString{} && !host.active());
+    CHECK(host.start(game, 11, "NEXT"));
+    host.stop();
+    CHECK(!host.active() && !host.poll(0));
+}
+
+void gamePanel(Pair& p) {
+    using namespace games;
+    GameWire wire;
+    QUrl launched;
+    bool canLaunch = true;
+    GameActions actions;
+    actions.open = wire.open;
+    actions.launch = [&](const QUrl& url) { launched = url; return canLaunch; };
+    actions.ping = [](int self, int target) {
+        return PingResult{PingState::Reply, (self == 12 && target == 11) ? 25UL : 9UL};
+    };
+    GamePanel host(actions), guest(actions);
+    auto button = [](GamePanel& panel, const char* name) { return panel.findChild<QPushButton*>(name); };
+    auto entry = [](GamePanel& panel) { return panel.findChild<QLineEdit*>("lobbyCode"); };
+    const auto& game = *find(0);
+    const QStringList targets{"1.1.1.1"};
+    host.select(game, 11, targets);
+    guest.select(game, 12, targets);
+    host.show();
+    guest.show();
+    auto status = guest.findChild<QLabel*>("gameResult");
+    CHECK(!button(guest, "testLink")->isEnabled() && !guest.useRelay());
+    guest.restoreRelay();
+    CHECK(!guest.useRelay());
+    CHECK(button(guest, "copyHost")->isVisible() && !entry(guest)->isVisible());
+    CHECK(guest.findChild<QLabel*>("gameAddress")->text().contains("17778"));
+    button(guest, "copyHost")->click();
+    CHECK(QApplication::clipboard()->text() == "10.77.48.11");
+    button(guest, "launchGame")->click();
+    CHECK(launched == game.launchUrl());
+    canLaunch = false;
+    button(guest, "launchGame")->click();
+    CHECK(status->text().contains("无法打开"));
+    button(host, "codeMode")->click();
+    CHECK(!button(host, "exchangeCode")->isEnabled());
+    const Status online{Stage::Online, {}};
+    host.setStatus(online);
+    guest.setStatus(online);
+    button(guest, "testLink")->click();
+    until([&] { return status->text().contains("25 ms"); });
+    button(guest, "codeMode")->click();
+    entry(host)->setText("A1BC");
+    CHECK(!button(host, "exchangeCode")->isEnabled());
+    entry(host)->setText("abcd");
+    button(host, "exchangeCode")->click();
+    host.setStatus(online);
+    CHECK(entry(host)->isReadOnly() && entry(host)->text() == "ABCD");
+    button(guest, "exchangeCode")->click();
+    until([&] { return entry(guest)->text() == "ABCD"; });
+    button(guest, "copyLobbyCode")->click();
+    CHECK(QApplication::clipboard()->text() == "ABCD");
+    button(host, "exchangeCode")->click();
+    CHECK(!entry(host)->isReadOnly() && entry(host)->text().isEmpty());
+    entry(host)->setText("NEXT");
+    button(host, "exchangeCode")->click();
+    host.setStatus({Stage::Retry, {}});
+    CHECK(entry(host)->text().isEmpty() && !button(host, "exchangeCode")->isEnabled());
+    button(guest, "directMode")->click();
+    CHECK(entry(guest)->text().isEmpty() && !guest.byCode());
+    guest.select(*find(2), 12, targets);
+    guest.restoreRelay();
+    CHECK(!button(guest, "launchGame")->isVisible() && guest.useRelay());
+    guest.select(game, 12, targets, true);
+    CHECK(guest.byCode() && !guest.useRelay() && !button(guest, "exchangeCode")->isEnabled());
+    entry(guest)->setText("ABCD");
+    guest.select(game, 13, {}, true);
+    CHECK(entry(guest)->text().isEmpty() && !button(guest, "copyLobbyCode")->isEnabled());
+
+    actions.open = [](int) { return std::unique_ptr<LobbySocket>{}; };
+    GamePanel unavailable(actions);
+    unavailable.select(game, 12, {}, true);
+    unavailable.setStatus(online);
+    button(unavailable, "exchangeCode")->click();
+    CHECK(unavailable.findChild<QLabel*>("gameResult")->text().contains("手动传码"));
+    CHECK(button(unavailable, "exchangeCode")->isEnabled());
+
+    CHECK(p.guest.accept(p.token, p.why) && p.guest.saveGame(int(game.id)));
+    auto w = createWindow(p.guest, {.byCode = true});
+    w->show();
+    QApplication::processEvents();
+    CHECK(w->findChild<QPushButton*>("codeMode")->isChecked());
+    CHECK(!w->findChild<QCheckBox*>("relay")->isChecked());
+    capture(w.get(), "uch-code-guest");
+    const int initialWidth = w->width();
+    w->findChild<QPushButton*>("directMode")->click();
+    QApplication::processEvents();
+    CHECK(w->width() == initialWidth);
+    capture(w.get(), "uch-ip-guest");
+    auto own = p.host.issue(p.room, 11, p.why);
+    CHECK(p.host.accept(own, p.why) && p.host.saveGame(int(game.id)));
+    auto owner = createWindow(p.host);
+    owner->show();
+    QApplication::processEvents();
+    capture(owner.get(), "uch-ip-host");
+    owner->findChild<QPushButton*>("codeMode")->click();
+    QApplication::processEvents();
+    capture(owner.get(), "uch-code-host");
+}
+
 void syncServer(Pair& p) {
     using namespace squad::sync;
     auto next = p.room.plan;
@@ -522,6 +702,369 @@ void syncServer(Pair& p) {
     CHECK(transact(add, current, failOnce) == "ERR RESTORED\n");
     CHECK(updates == 4 && current.encode() == initial.encode());
     CHECK(transact(add, current, [](const squad::Plan&) { return false; }) == "ERR RECOVERY\n");
+}
+
+void roomJoin(Pair& p) {
+    using namespace lobby;
+    CHECK(validRoom("000123") && !validRoom("１２３４５６") && !validRoom("abc"));
+    CHECK(!validOrigin("http://example.org") && !validOrigin("https://a@b") &&
+          !validOrigin("https://ex.org/path") && validOrigin("https://team.example.org:443"));
+    p.room.plan.targets.clear();
+    auto token = p.host.issue(p.room, 12, p.why);
+    auto candidate = Invite::parse(p.native, token, p.guest.device(), p.why);
+    CHECK(candidate);
+    Directory fixed{"https://team.example.org", "000123",
+                    QString::fromLatin1(candidate->signer.toBase64())};
+    CHECK(writeAtomic(p.guest.dir + "/squadlink-rooms.json", fixed.encode()));
+    CHECK(Directory::load(p.guest).signer == fixed.signer);
+    auto win = createWindow(p.guest);
+    win->show();
+    capture(win.get(), "fixed-team");
+    auto toggle = win->findChild<QPushButton*>("switchDevice");
+    CHECK(toggle);
+    toggle->click();
+    CHECK(win->findChild<QLineEdit*>("recoveryCode")->isVisible());
+    capture(win.get(), "recovery-team");
+    toggle->click();
+    CHECK(win->findChild<QLineEdit*>("roomNumber")->isHidden());
+    win->findChild<QPushButton*>("numberMode")->click();
+    CHECK(win->findChild<QLineEdit*>("roomNumber")->isVisible());
+    capture(win.get(), "number-team");
+    win->findChild<QPushButton*>("manualPair")->click();
+    CHECK(win->findChild<QPushButton*>("copyCode")->isVisible());
+    win.reset();
+
+    int submits = 0;
+    QString ticket;
+    bool approved = false;
+    auto transport = [&](QObject*, QString url, QString op, QJsonObject data, Result reply) {
+        CHECK(url == fixed.origin);
+        if (op == "join") {
+            CHECK(data["device"].toString().toLatin1() == p.guest.device());
+            CHECK(data["nickname"] == "烟台小李" && data["room"] == "000123");
+            ticket = data["ticket"].toString();
+            CHECK(ticket.size() == 64);
+            ++submits;
+            reply({{"state", "pending"}});
+        } else {
+            CHECK(data["ticket"] == ticket && op == "status");
+            reply({{"state", "approved"}, {"invite", QString::fromLatin1(token)},
+                   {"user_id", "42"}, {"recovery", QString(64, 'a')}});
+        }
+    };
+    auto accept = [&](QByteArray invitation, QString pin) {
+        CHECK(pin == fixed.signer);
+        approved = p.guest.accept(invitation, p.why);
+        return approved;
+    };
+    {
+        JoinPanel panel(p.guest, accept, transport);
+        panel.show();
+        panel.findChild<QLineEdit*>("joinNickname")->setText("烟台小李");
+        panel.findChild<QPushButton*>("joinTeam")->click();
+        CHECK(submits == 1 && panel.waiting() && !approved);
+        CHECK(!contents(p.guest.dir + "/join.bin").contains(ticket.toLatin1()));
+    }
+    JoinPanel resume(p.guest, accept, transport);
+    resume.show();
+    CHECK(resume.waiting());
+    resume.findChild<QPushButton*>("joinTeam")->click();
+    CHECK(approved && !resume.waiting() && submits == 1 && p.guest.invite->slot == 12);
+    Profile again(p.native, p.guest.dir);
+    CHECK(again.initialize(p.why) && again.invite && again.invite->slot == 12);
+    CHECK(!again.pendingJoin().contains(ticket.toLatin1()));
+    CHECK(again.account() && again.account()->userId == "42" && again.account()->room == fixed.room);
+    CHECK(again.account()->recovery == QString(64, 'a'));
+    CHECK(!contents(again.dir + "/account.bin").contains(QByteArray(64, 'a')));
+    CHECK(resume.findChild<QPushButton*>("showRecovery")->isVisible());
+    bool shown = false;
+    QTimer::singleShot(30, [&] {
+        auto dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        auto field = dialog->findChild<QLineEdit*>("savedRecovery");
+        shown = field && field->isReadOnly() && field->text() == QString(64, 'a');
+        dialog->reject();
+    });
+    resume.findChild<QPushButton*>("showRecovery")->click();
+    CHECK(shown);
+}
+
+void roomApproval(Pair& p) {
+    using namespace lobby;
+    p.room.plan.targets.clear();
+    auto initial = p.room;
+    initial.plan.peers[1].clear();
+    CHECK(p.host.saveRoom(initial, p.why));
+    CHECK(writeAtomic(p.host.dir + "/sync.host", initial.encode()));
+    CHECK(p.host.accept(p.host.issue(initial, 11, p.why), p.why));
+    auto live = initial.plan;
+    QObject parent;
+    bool lost = true, success = false, finished = false;
+    QByteArray issued;
+    QStringList operations;
+    auto roster = [&](QObject*, QString ip, QByteArray body, RosterReply reply) {
+        CHECK(ip == initial.endpoint);
+        auto answer = squad::sync::transact(body.toStdString(), live, [&](const squad::Plan& next) {
+            live = next;
+            return true;
+        });
+        if (lost && body.startsWith("SYNC/1 APPLY")) {
+            lost = false;
+            return reply({});
+        }
+        reply(QByteArray::fromStdString(answer));
+    };
+    auto admin = [&](QObject*, QString ip, QByteArray body, RosterReply reply) {
+        auto json = QJsonDocument::fromJson(body).object();
+        CHECK(ip == initial.endpoint && json["owner"].toString().toLatin1() == p.host.device());
+        CHECK(json["gateway"].toString().toStdString() == initial.plan.server);
+        auto op = json["op"].toString();
+        operations << op;
+        CHECK(json["slot"].toInt() == 12);
+        if (op == "publish") {
+            CHECK(live.encode() == p.room.plan.encode());
+            issued = json["invite"].toString().toLatin1();
+        }
+        if (op == "release")
+            CHECK(live.encode() == initial.plan.encode());
+        auto state = op == "reserve"   ? "adding"
+                     : op == "publish" ? "approved"
+                     : op == "revoke"  ? "removing"
+                                       : "removed";
+        reply(QJsonDocument(QJsonObject{{"state", state}}).toJson());
+    };
+    Action item{"000123", "17", QString::fromLatin1(p.guest.device())};
+    auto run = [&] {
+        finished = false;
+        change(
+            &parent, p.host, item,
+            [&](bool ok, QString) {
+                finished = true;
+                success = ok;
+            },
+            admin, roster);
+        CHECK(finished);
+    };
+    run();
+    CHECK(!success && issued.isEmpty() && operations == (QStringList{"reserve", "sync_failed"}));
+    item.slot = 12;
+    run();
+    CHECK(success && p.guest.accept(issued, p.why) && p.guest.invite->slot == 12);
+    item.remove = true;
+    run();
+    CHECK(success && live.encode() == initial.plan.encode() && operations.last() == "release");
+    live.peers[1] = p.native.publicCode(p.native.newKey()).toStdString();
+    run();
+    CHECK(!success && operations.last() == "release");
+
+    QWidget owner;
+    owner.setStyleSheet(squadStyle());
+    bool visible = false, logsVisible = false;
+    QTimer::singleShot(50, [&] {
+        auto dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        visible = dialog->findChild<QPushButton*>("approve") != nullptr;
+        capture(dialog, "room-approval");
+        auto history = dialog->findChild<QPushButton*>("roomHistory");
+        if (history) {
+            QTimer::singleShot(50, dialog, [&] {
+                auto events = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!events) return;
+                auto table = events->findChild<QTableWidget*>("events");
+                logsVisible = table && table->rowCount() == 1 &&
+                              table->item(0, 2)->text().contains("网关");
+                capture(events, "room-audit");
+                events->reject();
+            });
+            history->click();
+        }
+        dialog->reject();
+    });
+    manage(
+        p.host, &owner,
+        [&](QObject*, QString, QByteArray body, RosterReply reply) {
+            if (QJsonDocument::fromJson(body).object()["op"] == "logs") {
+                QJsonArray events{QJsonObject{{"user_id", "1"}, {"action", "sync_failed"},
+                                               {"result", "retry"}, {"target_id", "17"},
+                                               {"created_at", "1767225600"}}};
+                return reply(QJsonDocument(QJsonObject{{"logs", events}}).toJson());
+            }
+            QJsonArray people{QJsonObject{{"id", "17"},
+                                          {"nickname", "烟台小李"},
+                                          {"device", item.device},
+                                          {"state", "pending"},
+                                          {"slot", 0}}};
+            reply(QJsonDocument(QJsonObject{{"room", item.room},
+                                            {"title", "周末小队"},
+                                            {"origin", "https://team.example.org"},
+                                            {"open", true},
+                                            {"people", people}})
+                      .toJson());
+        },
+        roster);
+    CHECK(visible && logsVisible);
+}
+
+// Opt in manually against the included test_service.py disposable loopback fixture.
+// The SSH and WireGuard processes are replaced by local admin stdin and a simulated roster.
+void roomIntegration(Pair& p) {
+    using namespace lobby;
+    const auto driver = qEnvironmentVariable("SL_DB_DRIVER", "sqlite");
+    CHECK((driver == "mysql" && qEnvironmentVariable("SL_DB_NAME") == "sl_test") ||
+          (driver == "sqlite" && !qEnvironmentVariable("SL_SQLITE_PATH").isEmpty()));
+    const auto exe = qEnvironmentVariable("SL_TEST_ROOMS_EXE");
+    const auto port = qEnvironmentVariable("SL_HTTP_PORT");
+    CHECK(!exe.isEmpty() && port.toUShort() > 0);
+    auto call = [](const QString& path, const QStringList& args, QByteArray data) {
+        QProcess job;
+        job.start(path, args);
+        CHECK(job.waitForStarted(3000));
+        job.write(data);
+        job.closeWriteChannel();
+        CHECK(job.waitForFinished(8000) && job.exitCode() == 0);
+        return job.readAllStandardOutput();
+    };
+    const auto admin = [&](QObject*, QString, QByteArray body, RosterReply reply) {
+        reply(call(exe, {"--admin"}, body));
+    };
+    auto http = [&](QObject*, QString, QString op, QJsonObject data, Result reply) {
+        auto url = "http://127.0.0.1:" + port + "/v1/" + op;
+        auto text = call(qEnvironmentVariable("SystemRoot") + "/System32/curl.exe",
+                         {"--disable", "--noproxy", "*", "--header", "Content-Type: application/json",
+                          "--data-binary", "@-", "--url", url},
+                         QJsonDocument(data).toJson());
+        reply(QJsonDocument::fromJson(text).object());
+    };
+    p.room.plan.targets.clear();
+    auto initial = p.room;
+    initial.plan.peers[1].clear();
+    CHECK(writeAtomic(p.host.dir + "/sync.host", initial.encode()));
+    auto live = initial.plan;
+    auto roster = [&](QObject*, QString, QByteArray body, RosterReply reply) {
+        reply(QByteArray::fromStdString(
+            squad::sync::transact(body.toStdString(), live, [&](const squad::Plan& next) {
+                live = next;
+                return true;
+            })));
+    };
+    const auto owner = p.host.issue(initial, 11, p.why);
+    CHECK(p.host.accept(owner, p.why));
+    Directory fixed{"https://team.example.org", "031245",
+                    QString::fromLatin1(p.host.invite->signer.toBase64())};
+    CHECK(writeAtomic(p.guest.dir + "/squadlink-rooms.json", fixed.encode()));
+    auto manage = [&](QString op) {
+        QJsonObject cmd{{"op", op},
+                        {"room", fixed.room},
+                        {"origin", fixed.origin},
+                        {"title", "联调小队"},
+                        {"gateway", QString::fromStdString(live.server)},
+                        {"owner", QString::fromLatin1(p.host.device())}};
+        auto reply = call(exe, {"--admin"}, QJsonDocument(cmd).toJson());
+        auto out = QJsonDocument::fromJson(reply).object();
+        CHECK(out["room"] == fixed.room);
+        return out["people"].toArray();
+    };
+    CHECK(manage("create").isEmpty());
+    JoinPanel panel(
+        p.guest,
+        [&](QByteArray token, QString pin) {
+            CHECK(pin == fixed.signer);
+            return p.guest.accept(token, p.why) && p.guest.invite->signer == p.host.invite->signer;
+        },
+        http);
+    panel.show();
+    panel.findChild<QLineEdit*>("joinNickname")->setText("江苏小张");
+    auto submit = panel.findChild<QPushButton*>("joinTeam");
+    submit->click();
+    CHECK(panel.waiting());
+    auto requests = manage("list");
+    CHECK(requests.size() == 1);
+    auto item = requests[0].toObject();
+    CHECK(item["nickname"] == "江苏小张");
+    Action action{fixed.room, item["id"].toString(), item["device"].toString()};
+    bool success = false;
+    change(&panel, p.host, action, [&](bool ok, QString) { success = ok; }, admin, roster);
+    CHECK(success && live.peers[1] == p.guest.device().toStdString());
+    submit->click();
+    CHECK(!panel.waiting() && p.guest.invite && p.guest.invite->slot == 12);
+    auto saved = p.guest.account();
+    CHECK(saved && saved->recovery.size() == 64 && !saved->userId.isEmpty());
+    Profile laptop(p.native, p.tmp.path() + "/laptop");
+    CHECK(laptop.initialize(p.why));
+    CHECK(writeAtomic(laptop.dir + "/squadlink-rooms.json", fixed.encode()));
+    auto acceptNew = [&](QByteArray invite, QString pin) {
+        CHECK(pin == fixed.signer);
+        return laptop.accept(invite, p.why);
+    };
+    {
+        JoinPanel swap(laptop, acceptNew, http);
+        swap.show();
+        swap.findChild<QPushButton*>("switchDevice")->click();
+        auto recovery = swap.findChild<QLineEdit*>("recoveryCode");
+        CHECK(recovery->isVisible() && recovery->echoMode() == QLineEdit::Password);
+        recovery->setText("invalid");
+        swap.findChild<QPushButton*>("joinTeam")->click();
+        CHECK(!swap.waiting());
+        recovery->setText(saved->recovery);
+        swap.findChild<QPushButton*>("joinTeam")->click();
+        CHECK(swap.waiting() && recovery->text().isEmpty());
+        CHECK(!laptop.pendingJoin().contains(saved->recovery.toLatin1()));
+    }
+    JoinPanel resume(laptop, acceptNew, http);
+    resume.show();
+    CHECK(resume.waiting() && !laptop.invite && !laptop.account());
+    auto replacement = manage("list").last().toObject();
+    CHECK(replacement["previous"].toString().toLatin1() == p.guest.device());
+    CHECK(replacement["slot"].toInt() == 12 && replacement["nickname"] == "江苏小张");
+    action = {fixed.room, replacement["id"].toString(), replacement["device"].toString(), 12,
+              false, replacement["previous"].toString()};
+    bool dropReceipt = false;
+    auto unreliable = [&](QObject* parent, QString ip, QByteArray body, RosterReply reply) {
+        if (!body.startsWith("SYNC/1 APPLY"))
+            return roster(parent, ip, body, reply);
+        if (dropReceipt)
+            roster(parent, ip, body, [](QByteArray) {});
+        reply({});
+    };
+    auto outcome = [&](bool ok, QString) { success = ok; };
+    // Failure before any change. Database reservation must not issue an invitation.
+    change(&resume, p.host, action, outcome, admin, unreliable);
+    CHECK(!success && live.peers[1] == p.guest.device().toStdString());
+    resume.findChild<QPushButton*>("joinTeam")->click();
+    CHECK(resume.waiting() && !laptop.invite);
+    QJsonObject logQuery{{"op", "logs"}, {"room", fixed.room},
+                         {"gateway", QString::fromStdString(live.server)},
+                         {"owner", QString::fromLatin1(p.host.device())}};
+    const auto history = QJsonDocument::fromJson(call(exe, {"--admin"}, QJsonDocument(logQuery).toJson()))
+                             .object()["logs"].toArray();
+    CHECK(!history.isEmpty() && history.first().toObject()["action"] == "sync_failed");
+    auto retry = manage("list");
+    CHECK(retry.size() == 1 && retry[0].toObject()["state"] == "adding");
+    // A stale action must never clobber a third device, even after reservation.
+    const auto old = live.peers[1];
+    live.peers[1] = p.native.publicCode(p.native.newKey()).toStdString();
+    const auto third = live.peers[1];
+    change(&resume, p.host, action, outcome, admin, roster);
+    CHECK(!success && live.peers[1] == third);
+    live.peers[1] = old;
+    // The gateway applied successfully but the response never reached the owner.
+    dropReceipt = true;
+    change(&resume, p.host, action, outcome, admin, unreliable);
+    CHECK(!success && live.peers[1] == laptop.device().toStdString());
+    resume.findChild<QPushButton*>("joinTeam")->click();
+    CHECK(!laptop.invite && resume.waiting());
+    change(&resume, p.host, action, outcome, admin, roster);
+    CHECK(success && manage("list").size() == 1);
+    resume.findChild<QPushButton*>("joinTeam")->click();
+    CHECK(!resume.waiting() && laptop.invite && laptop.invite->slot == 12);
+    CHECK(laptop.account() && laptop.account()->userId == saved->userId);
+    CHECK(laptop.account()->recovery != saved->recovery);
+    action.previous.clear();
+    action.remove = true;
+    success = false;
+    change(&panel, p.host, action, [&](bool ok, QString) { success = ok; }, admin, roster);
+    CHECK(success && live.peers[1].empty() && manage("list").isEmpty());
 }
 
 void syncUi(Pair& p) {
@@ -664,6 +1207,12 @@ int main(int argc, char** argv) {
         return 0;                                                                                          \
     }
         RUN(identity)
+        RUN(roomJoin)
+        RUN(roomApproval)
+        RUN(roomIntegration)
+        RUN(gameCatalog)
+        RUN(lobbyCodes)
+        RUN(gamePanel)
         RUN(portableInvite) RUN(portableConfig) RUN(portableHost) RUN(invitations) RUN(membership)
             RUN(routes) RUN(server) RUN(lifecycle) RUN(retries) RUN(adminCli) RUN(nativeOffline) RUN(ui)
                 RUN(hostUi) RUN(rosterAccess) RUN(syncServer) RUN(syncUi) RUN(membersUi) RUN(memberTraffic)

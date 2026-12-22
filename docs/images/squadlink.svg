@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="312" viewBox="0 0 1200 312" role="img" aria-labelledby="title desc">
+  <title id="title">SquadLink 开黑链</title>
+  <desc id="desc">两只小幽灵在同一条轨道上相遇。为异地好友搭建的自托管游戏网。</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".35">
+      <stop stop-color="#151933"/><stop offset=".57" stop-color="#242354"/><stop offset="1" stop-color="#393080"/>
+    </linearGradient>
+    <linearGradient id="tile" x2="1" y2="1">
+      <stop stop-color="#8d7bff"/><stop offset="1" stop-color="#5035df"/>
+    </linearGradient>
+    <linearGradient id="lilac" x2=".2" y2="1">
+      <stop stop-color="#e3e3ff"/><stop offset="1" stop-color="#aaa3ff"/>
+    </linearGradient>
+    <linearGradient id="aqua" x2=".4" y2="1">
+      <stop stop-color="#afffeb"/><stop offset="1" stop-color="#54dcc6"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="1.3" fill="#dfdfff" opacity=".13"/>
+    </pattern>
+    <clipPath id="panel"><rect width="1200" height="312" rx="26"/></clipPath>
+    <path id="star" d="M0-12Q1-1 12 0Q1 1 0 12Q-1 1-12 0Q-1-1 0-12" fill="#ffdb80"/>
+    <g id="ghost">
+      <path d="M-56 48V-5a56 56 0 0 1 112 0v53l-14 12-14-12-14 12L0 48l-14 12-14-12-14 12Z"/>
+      <path d="M-14-9V6M14-9V6" stroke="#23224e" stroke-width="13" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="312" fill="url(#night)"/>
+    <path d="M510 312 650 0h550v312Z" fill="url(#dots)"/>
+    <g transform="translate(939 156)">
+      <circle r="198" fill="#a095ff" opacity=".075"/>
+      <circle r="144" fill="#b7adff" opacity=".09"/>
+      <g fill="none" transform="rotate(-26)" stroke-width="2">
+        <ellipse rx="276" ry="118" stroke="#837bf1" opacity=".4"/>
+        <ellipse rx="208" ry="88" stroke="#b8b1ff" stroke-dasharray="9 7"/>
+        <circle cx="-276" r="7" fill="#ffda78" stroke="none"/>
+        <circle cx="208" r="6" fill="#7cf5d4" stroke="none"/>
+      </g>
+      <use xlink:href="#ghost" transform="translate(-51 24) rotate(-9)" fill="url(#lilac)"/>
+      <use xlink:href="#ghost" transform="translate(54 -18) rotate(9)" fill="url(#aqua)"/>
+      <path d="M-185 92C-158 136 6 70 95 11S192-67 189-91" fill="none" stroke="#eeeaff" stroke-width="2.5" opacity=".85"/>
+      <use xlink:href="#star" x="-142" y="-72"/>
+      <use xlink:href="#star" transform="translate(161 61) scale(.76)"/>
+      <use xlink:href="#star" transform="translate(-15 -113) scale(.55)"/>
+      <circle cx="-211" cy="-23" r="4" fill="#80efda"/>
+      <circle cx="91" cy="97" r="5.5" fill="#ffdb80"/>
+      <circle cx="-74" cy="115" r="3" fill="#b1adfa"/>
+    </g>
+  </g>
+  <g transform="translate(62 60)">
+    <rect width="80" height="80" rx="23" fill="url(#tile)"/>
+    <path d="M16 55 19 33q2-12 13-12h16q11 0 13 12l3 22q-3 10-13-2l-5-5H34l-5 5q-10 12-13 2" fill="white"/>
+    <path d="M30 30v11m-5.5-5.5h11" stroke="#5941de" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="47" cy="38" r="2.7" fill="#5941de"/><circle cx="53" cy="32" r="2.7" fill="#5941de"/>
+  </g>
+  <g font-family="Segoe UI, Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+    <text x="164" y="122" font-size="75" font-weight="700" letter-spacing="-2" fill="#fff">SquadLink</text>
+    <text x="559" y="116" font-size="34" font-weight="700" letter-spacing="2" fill="#c6c4ff">开黑链</text>
+    <text x="64" y="196" font-size="32" font-weight="500" letter-spacing="2" fill="#f4f3ff">和异地好友，连进同一张游戏网</text>
+    <g font-size="19" font-weight="600" letter-spacing="1.5" fill="#d0cef7">
+      <circle cx="71" cy="247" r="6" fill="#73efd3"/>
+      <text x="90" y="254">C++20</text>
+      <circle cx="182" cy="247" r="2" fill="#9d99d1"/>
+      <text x="204" y="254">Qt 6</text>
+      <circle cx="274" cy="247" r="2" fill="#9d99d1"/>
+      <text x="296" y="254">WireGuard</text>
+      <circle cx="427" cy="247" r="2" fill="#9d99d1"/>
+      <text x="449" y="254">Self-hosted</text>
+    </g>
+  </g>
+</svg>

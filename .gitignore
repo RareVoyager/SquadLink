@@ -98,6 +98,12 @@ owner.bin
 room.bin
 invite.bin
 choice.bin
+join.bin
+account.bin
+squadlink.db
+squadlink.db-*
+rooms.env
+rooms-admin.env
 endpoint.txt
 *.plan
 squadlink.conf

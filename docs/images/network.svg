@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="332" viewBox="0 0 1120 332" role="img" aria-labelledby="title desc">
+  <title id="title">SquadLink 星形组网示意</title>
+  <desc id="desc">房主和每位好友各自连接公网 WireGuard 网关。发往游戏网的流量经网关转发，其他流量默认沿本机路由发送。</desc>
+  <defs>
+    <linearGradient id="server" x2="1" y2="1">
+      <stop stop-color="#24204a"/><stop offset="1" stop-color="#473893"/>
+    </linearGradient>
+    <g id="screen" fill="white" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+      <rect x="-22" y="-19" width="44" height="31" rx="5"/><path d="M0 12v7m-11 0h22"/>
+    </g>
+    <g id="link" fill="none" stroke="#6355d4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0h144M9-7 0 0l9 7M135-7l9 7-9 7"/>
+      <circle cx="72" r="6.5" fill="#f5f5ff"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="1118" height="330" rx="22" fill="#f5f6ff" stroke="#dfdff4" stroke-width="2"/>
+  <g text-anchor="middle" font-family="Segoe UI, Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+    <g fill="white" stroke="#dfdff5" stroke-width="2">
+      <rect x="30" y="30" width="230" height="196" rx="18"/>
+      <rect x="860" y="30" width="230" height="196" rx="18"/>
+    </g>
+    <rect x="430" y="30" width="260" height="196" rx="18" fill="url(#server)"/>
+    <g xmlns:xlink="http://www.w3.org/1999/xlink">
+      <use xlink:href="#screen" x="145" y="85" color="#5948d4"/>
+      <use xlink:href="#screen" x="960" y="81" color="#148572"/>
+      <use xlink:href="#screen" x="988" y="91" color="#148572"/>
+      <use xlink:href="#link" x="273" y="131"/><use xlink:href="#link" x="703" y="131"/>
+    </g>
+    <g fill="none" stroke="#9aefdf" stroke-width="3.5">
+      <rect x="535" y="64" width="50" height="17" rx="4"/>
+      <rect x="535" y="89" width="50" height="17" rx="4"/>
+      <path d="M544 72.5h5m-5 25h5"/>
+    </g>
+    <g font-size="26" font-weight="700" fill="#24204a">
+      <text x="145" y="150">房主</text>
+      <text x="560" y="150" fill="white">公网网关</text>
+      <text x="975" y="150">好友 × 1–6</text>
+    </g>
+    <g font-family="Consolas, Menlo, monospace" font-size="21" fill="#505278">
+      <text x="145" y="191">10.77.48.11</text>
+      <text x="560" y="191" fill="#e0dfff">10.77.48.1</text>
+      <text x="975" y="191">10.77.48.12–17</text>
+    </g>
+    <g font-size="19" font-weight="600" fill="#5647ba">
+      <text x="345" y="109">WireGuard</text><text x="775" y="109">WireGuard</text>
+      <text x="345" y="169">UDP 51820</text><text x="775" y="169">UDP 51820</text>
+    </g>
+    <path d="M32 251h1056" stroke="#dcddef" stroke-width="2"/>
+    <g font-size="21" fill="#303058">
+      <circle cx="60" cy="290" r="7" fill="#6452d8"/>
+      <text x="82" y="298" text-anchor="start">游戏网  10.77.48.0/24  经过网关转发</text>
+      <circle cx="597" cy="290" r="7" fill="#198572"/>
+      <text x="619" y="298" text-anchor="start">其他流量默认沿用本机路由和 DNS</text>
+    </g>
+  </g>
+</svg>

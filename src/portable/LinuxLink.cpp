@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Linux-only pkexec entry. No file paths, commands or hooks are accepted from the caller.
 #include "Access.hpp"
 #include "Process.hpp"

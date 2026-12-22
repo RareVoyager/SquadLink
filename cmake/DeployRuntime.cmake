@@ -28,11 +28,13 @@ file(COPY_FILE
     "${OUTPUT_DIR}/LICENSE"
     ONLY_IF_DIFFERENT
 )
-file(COPY_FILE
-    "${SOURCE_DIR}/COPYING.EXCEPTION"
-    "${OUTPUT_DIR}/COPYING.EXCEPTION"
-    ONLY_IF_DIFFERENT
-)
+foreach(_notice Qt-NOTICE.txt Qt-LGPL-3.0.txt Qt-GPL-3.0.txt)
+    file(COPY_FILE
+        "${SOURCE_DIR}/packaging/${_notice}"
+        "${OUTPUT_DIR}/${_notice}"
+        ONLY_IF_DIFFERENT
+    )
+endforeach()
 
 # 2. 按当前构建配置（Debug / Release）调用 windeployqt 裁剪部署 Qt6 运行库
 if("${BUILD_CONFIG}" STREQUAL "Debug")

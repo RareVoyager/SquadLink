@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "HostSync.h"
+#include "RoomService.h"
 #include "RosterSync.hpp"
 #include <QDir>
 #include <QEventLoop>
@@ -59,7 +60,8 @@ std::optional<Room> HostSync::response(const QByteArray& data, QString& why) con
 
 // Only the local pin supplies a host. No text from a form or invitation is a command.
 // OpenSSH reads the existing user's key itself. No agent forwarding or interactive prompts.
-void sendRoster(QObject* owner, QString host, QByteArray input, RosterReply reply) {
+static void runHostCommand(QObject* owner, QString host, QByteArray input, RosterReply reply,
+                           bool rooms) {
     if (!squad::ipv4(host.toStdString())) {
         reply({});
         return;
@@ -119,7 +121,16 @@ void sendRoster(QObject* owner, QString host, QByteArray input, RosterReply repl
                        "-o",
                        "ConnectionAttempts=1",
                        "root@" + host,
-                       "/opt/squadlink/bin/squadlink-sync"});
+                       rooms ? "/opt/squadlink/bin/squadlink-rooms-admin"
+                             : "/opt/squadlink/bin/squadlink-sync"});
+}
+
+void sendRoster(QObject* owner, QString host, QByteArray input, RosterReply reply) {
+    runHostCommand(owner, host, input, std::move(reply), false);
+}
+
+void lobby::sendAdmin(QObject* owner, QString host, QByteArray input, RosterReply reply) {
+    runHostCommand(owner, host, input, std::move(reply), true);
 }
 
 // Read-only diagnostic used to verify installation. Never submits an update.

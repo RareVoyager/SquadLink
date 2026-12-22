@@ -1,10 +1,17 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #pragma once
 #include "LinkStatus.h"
 #include <functional>
 #include <memory>
 class Profile;
 class QWidget;
+
+// Only connection options survive UAC. A lobby code never goes into launch arguments.
+struct LinkOptions {
+    bool resumed = false;
+    bool relay = false;
+    bool byCode = false;
+};
 
 class WindowLink {
     struct State;
@@ -14,7 +21,7 @@ class WindowLink {
     using Changed = std::function<void(Status)>;
     WindowLink(Profile&, QWidget*, Changed);
     ~WindowLink();
-    void begin(bool relay, bool resumed);
+    void begin(LinkOptions);
     void stop();
 #ifdef _WIN32
     static constexpr bool supportsRelay = true;

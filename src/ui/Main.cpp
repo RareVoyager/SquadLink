@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Copyright (C) 2026 小狗琦士
 #include "Window.h"
 #include <QApplication>
@@ -56,7 +56,9 @@ int main(int argc, char** argv) {
     if (init) return 0;
     if (resume && (!profile.invite || args[2].toLatin1() != resumeId(profile)))
         return fail("提权后读取到的身份或邀请不一致，请重新打开并核对配置。", 5);
-    auto window = createWindow(profile, resume, resume && args.contains("--relay"));
+    auto window = createWindow(profile, {.resumed = resume,
+                                         .relay = resume && args.contains("--relay"),
+                                         .byCode = resume && args.contains("--code-mode")});
     window->show();
     return app.exec();
 #else

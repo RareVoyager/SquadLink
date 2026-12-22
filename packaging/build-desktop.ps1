@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Run from PowerShell 7 on Windows x64. The pinned tools stay in the project cache.
 param([string]$QtRoot = $env:QTDIR)
 $ErrorActionPreference = 'Stop'
@@ -87,7 +87,10 @@ try {
         $out=Join-Path $base $platform
         [IO.Directory]::CreateDirectory($out)|Out-Null
 
-        $uiSources=@('src/core/Model.cpp','src/portable/QtProfile.cpp','src/ui/Window.cpp','src/ui/HostDialog.cpp','src/ui/HostSync.cpp','src/ui/MemberDialog.cpp','src/portable/DesktopLink.cpp','src/ui/UnlockDialog.cpp','build/release/qt/rcc.cpp')
+        $uiSources=@('src/core/Model.cpp','src/core/LobbyCode.cpp','src/portable/QtProfile.cpp','src/ui/Window.cpp',
+                     'src/ui/GamePanel.cpp','src/ui/RoomService.cpp','src/ui/RoomAdmin.cpp',
+                     'src/ui/HostDialog.cpp','src/ui/HostSync.cpp','src/ui/MemberDialog.cpp',
+                     'src/portable/DesktopLink.cpp','src/ui/UnlockDialog.cpp','build/release/qt/rcc.cpp')
         $clientSources=$uiSources+@('src/portable/App.cpp','src/ui/Main.cpp')
         & $zig c++ @qtFlags @clientSources -s @qtLibs -o "$out/squadlink"
         if($LASTEXITCODE){throw "Qt client build failed for $platform"}

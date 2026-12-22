@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #pragma once
 #include <QString>
 
@@ -12,8 +12,8 @@ inline QString squadStyle() {
         QCheckBox {color:#493CBC;font-weight:600;}
         QPushButton {border:none; border-radius:10px; min-height:38px; background:#EAE7FB;
                      color:#463AB4; font-weight:600; padding:0 12px;}
-        QPushButton#edit, QPushButton#host {background:transparent; padding:0 7px;}
-        QPushButton:hover, QPushButton#edit:hover, QPushButton#host:hover {background:#E1DCFD;}
+        QPushButton#teams, QPushButton#edit, QPushButton#host {background:transparent; padding:0 7px;}
+        QPushButton:hover, QPushButton#teams:hover, QPushButton#edit:hover, QPushButton#host:hover {background:#E1DCFD;}
         QPushButton:pressed {background:#D4CCFA;}
         QPushButton:checked, QPushButton#go, QPushButton#save {background:#5746D7;color:white;}
         QPushButton:checked:hover, QPushButton#go:hover, QPushButton#save:hover {background:#4B3BC4;}

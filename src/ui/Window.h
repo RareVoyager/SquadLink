@@ -1,10 +1,11 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #pragma once
 #include "Model.h"
 #include "HostSync.h"
+#include "WindowLink.h"
 #include <QWidget>
 #include <memory>
 
 bool editHost(Profile&, QWidget*, RosterTransport = sendRoster);
-std::unique_ptr<QWidget> createWindow(Profile&, bool resume = false, bool relay = false);
+std::unique_ptr<QWidget> createWindow(Profile&, LinkOptions = {});
 QByteArray resumeId(const Profile&);

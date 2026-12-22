@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "Vault.hpp"
 #include "Model.h"
 #include <QFile>
@@ -75,7 +75,7 @@ bool Profile::save(const QString& name, const QByteArray& plain) const {
             return false;
         }
     }
-    if (name != "room.bin" && name != "choice.bin") return false;
+    if (name != "room.bin" && name != "choice.bin" && name != "join.bin" && name != "account.bin") return false;
     // New preferences use authenticated, separately labelled records.
     unsigned char nonce[crypto_secretbox_NONCEBYTES];
     randombytes_buf(nonce, sizeof nonce);

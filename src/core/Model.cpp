@@ -1,8 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "Model.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSaveFile>
 #include <QStandardPaths>
 #ifdef _WIN32
@@ -203,7 +205,8 @@ bool Profile::initialize(QString& error) {
         else
             invite = Invite::parse(api, data, code, warning);
     }
-    if (read("choice.bin", data) && data.size() == 1 && data[0] >= 0 && data[0] < 3) game = data[0];
+    if (read("choice.bin", data) && data.size() == 1 && games::find(quint8(data[0])))
+        game = quint8(data[0]);
     error.clear();
     return true;
 }
@@ -220,8 +223,40 @@ bool Profile::accept(const QByteArray& token, QString& error) {
     return true;
 }
 
+QByteArray Profile::pendingJoin() const {
+    QByteArray out;
+    return read("join.bin", out) ? out : QByteArray{};
+}
+bool Profile::savePendingJoin(const QByteArray& data) {
+    return save("join.bin", data.isEmpty() ? QByteArray("{}") : data);
+}
+
+// Bind the recovery record to the currently verified invitation and device.
+// Switching to an unrelated manually imported room must not show its predecessor's code.
+std::optional<RoomAccount> Profile::account() const {
+    QByteArray data;
+    if (!invite || !read("account.bin", data)) return {};
+    auto json = QJsonDocument::fromJson(data).object();
+    if (json["key"].toString().toLatin1() != device() ||
+        json["signer"].toString().toLatin1() != invite->signer.toBase64() ||
+        json["server"].toString().toLatin1() != invite->serverKey.toBase64() ||
+        json["slot"].toInt() != invite->slot) return {};
+    return RoomAccount{json["user_id"].toString(), json["origin"].toString(), json["room"].toString(),
+                       json["recovery"].toString()};
+}
+
+bool Profile::saveAccount(const RoomAccount& account) {
+    if (!invite || invite->slot == 11 || account.recovery.size() != 64 || account.userId.isEmpty())
+        return false;
+    QJsonObject json{{"user_id", account.userId}, {"origin", account.origin}, {"room", account.room},
+                     {"recovery", account.recovery}, {"key", QString::fromLatin1(device())},
+                     {"server", QString::fromLatin1(invite->serverKey.toBase64())},
+                     {"signer", QString::fromLatin1(invite->signer.toBase64())}, {"slot", invite->slot}};
+    return save("account.bin", QJsonDocument(json).toJson(QJsonDocument::Compact));
+}
+
 bool Profile::saveGame(int choice) {
-    if (choice < 0 || choice > 2 || !save("choice.bin", QByteArray(1, char(choice)))) return false;
+    if (!games::find(choice) || !save("choice.bin", QByteArray(1, char(choice)))) return false;
     game = choice;
     return true;
 }

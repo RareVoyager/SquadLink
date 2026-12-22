@@ -1,13 +1,14 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Copyright (C) 2026 小狗琦士
 #include "Window.h"
-#include "WindowLink.h"
+#include "GamePanel.h"
+#include "RoomService.h"
 #include "Theme.h"
 #include "Banner.h"
 #include "MemberDialog.h"
 #include <QPointer>
 #include <QApplication>
-#include <QCheckBox>
+#include <QButtonGroup>
 #include <QClipboard>
 #include <QTimer>
 #include <QFrame>
@@ -57,17 +58,16 @@ class Window final : public QWidget {
     QLineEdit* input = new QLineEdit;
     QPushButton* go = button("连接游戏网", "go");
     QLabel* note = label("", "note");
-    QLabel* title = label("", "heading");
-    QLabel* detail = label("");
-    QPushButton* copyHost = button("复制地址", "copyHost");
-    std::array<QPushButton*, 3> games{};
-    QCheckBox* relay = new QCheckBox("尝试北京中转");
-    QLabel* routes = label("");
+    QButtonGroup gameButtons;
+    GamePanel* gamePanel = new GamePanel;
     void addPairPage();
     void addRoomPage();
-    void pairing(bool pair);
-    void applyGame();
+    void pairing(bool pair, bool byCode = false);
+    void applyGame(bool byCode = false);
     void importInvite();
+    bool acceptInvite(const QByteArray&, const QString& pinned = {});
+    QPushButton* teams = button("小队管理", "teams");
+    lobby::JoinPanel* join = nullptr;
     void toggle(bool resumed = false);
     void display(Status next);
     void notice(const QString& text, bool error = false) {
@@ -76,10 +76,10 @@ class Window final : public QWidget {
     }
 
   public:
-    Window(Profile&, bool, bool);
+    Window(Profile&, LinkOptions);
 };
 
-Window::Window(Profile& p, bool resume, bool withRelay)
+Window::Window(Profile& p, LinkOptions options)
     : user(p), link(p, this, [this](Status s) { display(std::move(s)); }) {
     setWindowTitle("开黑链  ·  SquadLink");
     setObjectName("main");
@@ -96,6 +96,8 @@ Window::Window(Profile& p, bool resume, bool withRelay)
     brand->setWordWrap(false);
     nav->addWidget(brand);
     nav->addStretch();
+    nav->addWidget(teams);
+    connect(teams, &QPushButton::clicked, this, [this]{ lobby::manage(user, this); });
     nav->addWidget(host);
     nav->addWidget(edit);
     root->addLayout(nav);
@@ -114,12 +116,12 @@ Window::Window(Profile& p, bool resume, bool withRelay)
                                           : "本机已设为房主。部署最新服务器配置后即可连接。");
         }
     });
-    pairing(!p.invite);
+    pairing(!p.invite, options.byCode);
     resize(502, 623);
     if (auto screen = QGuiApplication::primaryScreen())
         move(screen->availableGeometry().center() - rect().center());
-    if (resume) {
-        if (withRelay && p.game == 2) relay->setChecked(true);
+    if (options.resumed) {
+        if (options.relay) gamePanel->restoreRelay();
         QTimer::singleShot(0, this, [this] { toggle(true); });
     }
 }
@@ -129,12 +131,27 @@ void Window::addPairPage() {
     auto column = new QVBoxLayout(page);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(12);
-    auto first = card(column);
+    auto online = new QFrame;
+    online->setObjectName("card");
+    auto panel = new QVBoxLayout(online);
+    panel->setContentsMargins(18,15,18,16);
+    join = new lobby::JoinPanel(user, [this](QByteArray token, QString pin) {
+        return acceptInvite(token, pin);
+    });
+    panel->addWidget(join);
+    column->addWidget(online);
+    auto legacy = new QWidget;
+    auto manual = new QVBoxLayout(legacy);
+    manual->setContentsMargins(0,0,0,0);
+    manual->setSpacing(12);
+    column->addWidget(legacy);
+    legacy->hide();
+    auto first = card(manual);
     first->addWidget(label("1　把设备码发给房主", "heading"));
     first->addWidget(label("每台电脑有独立的设备码，房主用它生成专属邀请。"));
     auto copy = button("复制我的设备码", "copyCode");
     first->addWidget(copy);
-    auto second = card(column);
+    auto second = card(manual);
     second->addWidget(label("2　导入房主发来的邀请", "heading"));
     auto row = new QHBoxLayout;
     input->setObjectName("invite");
@@ -146,6 +163,15 @@ void Window::addPairPage() {
     second->addLayout(row);
     auto save = button("验证并保存邀请", "save");
     second->addWidget(save);
+    auto advanced = button("高级 · 使用设备码和专属邀请", "manualPair");
+    column->addWidget(advanced);
+    connect(advanced, &QPushButton::clicked, this, [this,online,legacy,advanced] {
+        bool useManual = legacy->isHidden();
+        online->setVisible(!useManual);
+        legacy->setVisible(useManual);
+        advanced->setText(useManual ? "返回小队与房间号" : "高级 · 使用设备码和专属邀请");
+        notice(useManual ? "仅在房主使用手动配对时需要设备码。" : "申请获批后即可连接游戏网。");
+    });
     column->addStretch();
     pages->addWidget(page);
     connect(copy, &QPushButton::clicked, this, [this] {
@@ -167,29 +193,22 @@ void Window::addRoomPage() {
     column->setSpacing(12);
     column->addWidget(label("今天玩什么？", "heading"));
     auto row = new QHBoxLayout;
-    const QString names[]{"超级鸡马", "胡闹厨房 2", "速速上菜"};
-    for (int i = 0; i < 3; ++i) {
-        auto b = games[i] = button(names[i], "game");
+    for (const auto& game : games::catalog) {
+        auto b = button(game.name, "game");
         b->setCheckable(true);
+        gameButtons.addButton(b, int(game.id));
         row->addWidget(b, 1);
-        connect(b, &QPushButton::clicked, this, [this, i] {
-            if (!user.saveGame(i))
-                notice("游戏选择未能保存，请检查目录。", true);
-            else
-                notice("已保存游戏选择。");
-            applyGame();
-        });
     }
+    connect(&gameButtons, &QButtonGroup::idClicked, this, [this](int id) {
+        if (id == user.game) return;
+        if (!user.saveGame(id))
+            notice("游戏选择未能保存，请检查目录。", true);
+        else
+            notice("已保存游戏选择。");
+        applyGame();
+    });
     column->addLayout(row);
-    auto info = card(column);
-    auto top = new QHBoxLayout;
-    top->addWidget(title, 1);
-    top->addWidget(copyHost);
-    info->addLayout(top);
-    info->addWidget(detail);
-    relay->setObjectName("relay");
-    info->addWidget(relay);
-    info->addWidget(routes);
+    column->addWidget(gamePanel);
     column->addWidget(members);
     column->addStretch();
     column->addWidget(go);
@@ -204,38 +223,21 @@ void Window::addRoomPage() {
         memberWindow->activateWindow();
     });
     pages->addWidget(page);
-    connect(copyHost, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText("10.77.48.11");
-        notice("已复制房主的游戏网地址。");
-    });
     connect(go, &QPushButton::clicked, this, [this] { toggle(); });
 }
 
-void Window::applyGame() {
-    const int i = user.game;
-    for (int n = 0; n < 3; ++n)
-        games[n]->setChecked(n == i);
-    title->setText(i == 0 ? "房主  ·  10.77.48.11" : (i == 1 ? "Steam 好友邀请" : "房间码或好友邀请"));
-    detail->setText(i == 0 ? "游戏支持手动连接时，使用房主地址。否则请通过游戏大厅加入。"
-                           : (i == 1 ? "选择相同的游戏分支，在大厅接受 Steam 好友邀请。"
-                                     : "通过房间码或好友邀请加入餐厅。默认仅连接游戏网。"));
-    copyHost->setVisible(i == 0);
-    relay->setChecked(false);
-    relay->setVisible(i == 2);
-    routes->setVisible(i == 2);
-    if (user.invite) {
-        const auto& list = user.invite->targets;
-        relay->setEnabled(WindowLink::supportsRelay && !list.isEmpty());
-        routes->setText(!WindowLink::supportsRelay ? "此平台仅连接游戏网段，未启用中转。"
-                        : list.isEmpty()           ? "房主未设置中转地址。"
-                                                   : "仅限  " + list.join("  ·  "));
-    }
+void Window::applyGame(bool byCode) {
+    if (!user.invite) return;
+    const auto& game = user.selectedGame();
+    gameButtons.button(int(game.id))->setChecked(true);
+    gamePanel->select(game, user.invite->slot, user.invite->targets, byCode);
 }
 
-void Window::pairing(bool pair) {
+void Window::pairing(bool pair, bool byCode) {
     if (memberWindow) memberWindow->close();
     pair = pair || !user.invite;
     pages->setCurrentIndex(pair ? 0 : 1);
+    teams->setVisible(!pair && user.invite && user.invite->slot == 11 && HostSync(user).pin.has_value());
     edit->setVisible(user.invite.has_value());
     edit->setText(pair ? "返回房间" : "管理邀请");
     if (pair) {
@@ -245,18 +247,26 @@ void Window::pairing(bool pair) {
         else
             notice(user.warning, true);
     } else {
-        applyGame();
+        applyGame(byCode);
         display({Stage::Idle, WindowLink::idleHint()});
     }
 }
 
 void Window::importInvite() {
+    acceptInvite(input->text().trimmed().toLatin1());
+}
+
+bool Window::acceptInvite(const QByteArray& token, const QString& pinned) {
     QString error;
-    const auto token = input->text().trimmed().toLatin1();
     auto candidate = Invite::parse(user.api, token, user.device(), error);
     if (!candidate) {
         notice(error, true);
-        return;
+        return false;
+    }
+    if (!pinned.isEmpty() && (candidate->signer.toBase64() != pinned.toLatin1() ||
+                              candidate->slot == 11 || !candidate->targets.isEmpty())) {
+        notice("固定小队的房主身份或路由不符，已停止加入。", true);
+        return false;
     }
     bool changed = user.invite && user.invite->signer != candidate->signer;
     auto summary = QString("服务器  %1:%2\n我的地址  %3\n可选中转  "
@@ -268,16 +278,18 @@ void Window::importInvite() {
                             candidate->fingerprint());
     if (!WindowLink::supportsRelay) summary += "\n\n本机仅连接游戏网段，不会启用中转。";
     if (changed) summary.prepend("警告：房主身份已变化，将替换原房间。\n\n");
-    if (QMessageBox::question(this, "核对邀请", summary, QMessageBox::Yes | QMessageBox::No,
+    if ((pinned.isEmpty() || changed) &&
+        QMessageBox::question(this, "核对邀请", summary, QMessageBox::Yes | QMessageBox::No,
                               QMessageBox::No) != QMessageBox::Yes)
-        return;
+        return false;
     if (!user.accept(token, error)) {
         notice(error, true);
-        return;
+        return false;
     }
     input->clear();
     pairing(false);
     notice("邀请已验证并加密保存。");
+    return true;
 }
 
 void Window::display(Status next) {
@@ -287,9 +299,9 @@ void Window::display(Status next) {
     const bool active = status.active();
     edit->setEnabled(!active);
     host->setEnabled(!active);
-    for (auto b : games)
+    for (auto b : gameButtons.buttons())
         b->setEnabled(!active);
-    relay->setEnabled(WindowLink::supportsRelay && !active && !user.invite->targets.isEmpty());
+    gamePanel->setStatus(status);
     QString state;
     switch (status.stage) {
     case Stage::Idle:
@@ -322,6 +334,7 @@ void Window::display(Status next) {
 void Window::toggle(bool resumed) {
     if (status.active()) {
         go->setEnabled(false);
+        gamePanel->setStatus({Stage::Idle, {}});
         if (memberWindow) memberWindow->setOnline(false);
         notice(WindowLink::stopHint());
         link.stop();
@@ -331,18 +344,17 @@ void Window::toggle(bool resumed) {
         pairing(true);
         return;
     }
-    const bool useRelay = WindowLink::supportsRelay && user.game == 2 && relay->isChecked() &&
-                          !user.invite->targets.isEmpty();
+    const bool useRelay = gamePanel->useRelay();
     if (useRelay && !resumed &&
         QMessageBox::question(this, "确认中转范围",
                               "以下地址的所有应用流量都将经服务器转发，是否继续？\n\n" +
                                   user.invite->targets.join("\n"),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
-    link.begin(useRelay, resumed);
+    link.begin({.resumed = resumed, .relay = useRelay, .byCode = gamePanel->byCode()});
 }
 } // namespace
 
-std::unique_ptr<QWidget> createWindow(Profile& p, bool resume, bool relay) {
-    return std::make_unique<Window>(p, resume, relay);
+std::unique_ptr<QWidget> createWindow(Profile& p, LinkOptions options) {
+    return std::make_unique<Window>(p, options);
 }

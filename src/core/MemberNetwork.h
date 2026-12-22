@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #pragma once
 #include "Roster.hpp"
 #include <functional>
@@ -10,6 +10,7 @@ struct PingResult {
 };
 
 std::optional<squad::roster::Ages> fetchRoster(int self);
+unsigned gameInterface(int self, int target);
 PingResult pingMember(int self, int target);
 
 struct MemberNetwork {

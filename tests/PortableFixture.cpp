@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Create fresh synthetic identities in the disposable Linux VM only.
 #include "Access.hpp"
 #include <fstream>

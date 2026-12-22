@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Installed root:root 0700. Keep the SSH command fixed and read JSON on stdin.
+set -eu
+umask 077
+if grep -qx 'SL_DB_DRIVER=mysql' /etc/squadlink/rooms.env; then
+    user=squadlink-room-admin
+    config=/etc/squadlink/rooms-admin.env
+    driver=mysql
+else
+    user=squadlink-rooms
+    config=/etc/squadlink/rooms.env
+    driver=sqlite
+fi
+exec /usr/sbin/runuser -u "$user" -- /bin/sh -c '
+    set -eu
+    set -a
+    . "$1"
+    test "${SL_DB_DRIVER:-sqlite}" = "$2"
+    if test "$2" = sqlite; then
+        case "$SL_SQLITE_PATH" in /*) ;; *) exit 1 ;; esac
+    fi
+    exec /opt/squadlink/bin/squadlink-rooms --admin
+' rooms-admin "$config" "$driver"

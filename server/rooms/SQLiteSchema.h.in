@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#pragma once
+namespace rooms {
+inline constexpr auto sqliteSchema = R"sql(@SL_SQLITE_SCHEMA@)sql";
+}

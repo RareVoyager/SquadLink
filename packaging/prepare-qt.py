@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Extract verified Qt build inputs into the project cache on a Windows build host."""
 import hashlib
 import io

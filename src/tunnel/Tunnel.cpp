@@ -1,7 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Copyright (C) 2026 小狗琦士
-// 本文件遵循 GNU GPLv3 开源协议（见根目录 LICENSE），并附带针对官方预编译
-// wireguard.dll 的 GPLv3 第 7 条附加许可（见根目录 COPYING.EXCEPTION）。
+// wireguard.dll is distributed under 3rdparty/wireguard-nt/LICENSE.txt.
 // ============================================================================
 // SquadLink（开黑链）- 原生 WireGuardNT 隧道桥接库 (SquadTunnel.dll)
 // ----------------------------------------------------------------------------

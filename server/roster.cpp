@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #include "Roster.hpp"
 #include <arpa/inet.h>
 #include <net/if.h>

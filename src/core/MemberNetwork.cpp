@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <winsock2.h>
@@ -35,8 +35,10 @@ SOCKADDR_INET address(int slot, uint16_t service = 0) {
     return addr;
 }
 
-// A stale dialog must never probe an arbitrary route after disconnect.
-NET_IFINDEX gameInterface(int self, int target) {
+} // namespace
+
+// A stale dialog must never use an arbitrary route after disconnect.
+unsigned gameInterface(int self, int target) {
     NET_LUID id{};
     MIB_IPFORWARD_ROW2 route{};
     SOCKADDR_INET chosen{};
@@ -48,7 +50,6 @@ NET_IFINDEX gameInterface(int self, int target) {
         return 0;
     return route.InterfaceIndex;
 }
-} // namespace
 
 std::optional<squad::roster::Ages> fetchRoster(int self) {
     using namespace squad::roster;

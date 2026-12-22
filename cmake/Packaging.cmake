@@ -8,11 +8,34 @@ install(FILES
     "${_bin}/wireguard.dll" "${_bin}/qt.conf"
     "${_bin}/Qt6Core.dll" "${_bin}/Qt6Gui.dll" "${_bin}/Qt6Widgets.dll"
     "${_bin}/libsodium-LICENSE.txt" "${_bin}/WireGuard-LICENSE.txt"
-    "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/COPYING.EXCEPTION"
-    "${CMAKE_SOURCE_DIR}/README.md"
+    "${CMAKE_SOURCE_DIR}/LICENSE"
+    "${CMAKE_SOURCE_DIR}/packaging/Qt-NOTICE.txt"
+    "${CMAKE_SOURCE_DIR}/packaging/Qt-LGPL-3.0.txt"
+    "${CMAKE_SOURCE_DIR}/packaging/Qt-GPL-3.0.txt"
     DESTINATION .)
-install(FILES "${CMAKE_SOURCE_DIR}/docs/Server.md" "${CMAKE_SOURCE_DIR}/docs/Acceptance.md"
+
+# The binary package has local notices but no source tree.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/README.md")
+file(READ "${CMAKE_SOURCE_DIR}/README.md" _readme)
+string(REPLACE "](packaging/Qt-" "](Qt-" _readme "${_readme}")
+string(REPLACE "](3rdparty/libsodium/LICENSE)" "](libsodium-LICENSE.txt)" _readme "${_readme}")
+string(REPLACE "](3rdparty/wireguard-nt/LICENSE.txt)" "](WireGuard-LICENSE.txt)" _readme "${_readme}")
+string(REGEX REPLACE "\\[([^]\n]+)\\]\\((src/[^)]+|server|tests|3rdparty/[^)]+|CMake[^)]+)\\)"
+    "\\1" _readme "${_readme}")
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/packaged/README.md" CONTENT "${_readme}")
+install(FILES "${CMAKE_BINARY_DIR}/packaged/README.md" DESTINATION .)
+
+install(FILES "${CMAKE_SOURCE_DIR}/docs/Rooms.md" "${CMAKE_SOURCE_DIR}/docs/Server.md" "${CMAKE_SOURCE_DIR}/docs/Acceptance.md"
     "${CMAKE_SOURCE_DIR}/docs/Desktop.md" "${CMAKE_SOURCE_DIR}/docs/DesktopAcceptance.md" DESTINATION docs)
+install(FILES
+    "${CMAKE_SOURCE_DIR}/docs/images/squadlink.svg"
+    "${CMAKE_SOURCE_DIR}/docs/images/network.svg"
+    "${CMAKE_SOURCE_DIR}/docs/images/pair.png"
+    "${CMAKE_SOURCE_DIR}/docs/images/room-approval.png"
+    "${CMAKE_SOURCE_DIR}/docs/images/uch-ip-guest.png"
+    "${CMAKE_SOURCE_DIR}/docs/images/uch-code-host.png"
+    "${CMAKE_SOURCE_DIR}/docs/images/members-host.png"
+    DESTINATION docs/images)
 install(FILES "${_bin}/platforms/qwindows.dll" DESTINATION platforms)
 install(FILES "${_bin}/imageformats/qico.dll" DESTINATION imageformats)
 install(FILES "${_bin}/styles/qmodernwindowsstyle.dll" DESTINATION styles OPTIONAL)

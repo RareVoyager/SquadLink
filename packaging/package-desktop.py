@@ -59,7 +59,7 @@ Section: net
 Priority: optional
 Maintainer: SquadLink maintainers <noreply@users.noreply.github.com>
 Installed-Size: {sum((len(d)+1023)//1024 for _,d in files.values())}
-Depends: wireguard-tools, iproute2, iputils-ping, pkexec | policykit-1, libc6 (>= 2.35), libstdc++6, libgcc-s1, libqt6core6 (>= 6.4) | libqt6core6t64 (>= 6.4), libqt6gui6 (>= 6.4) | libqt6gui6t64 (>= 6.4), libqt6widgets6 (>= 6.4) | libqt6widgets6t64 (>= 6.4), qt6-qpa-plugins
+Depends: curl, wireguard-tools, iproute2, iputils-ping, pkexec | policykit-1, libc6 (>= 2.35), libstdc++6, libgcc-s1, libqt6core6 (>= 6.4) | libqt6core6t64 (>= 6.4), libqt6gui6 (>= 6.4) | libqt6gui6t64 (>= 6.4), libqt6widgets6 (>= 6.4) | libqt6widgets6t64 (>= 6.4), qt6-qpa-plugins
 Recommends: fonts-noto-cjk, openssh-client
 Description: Private WireGuard game network for up to seven devices
  Device-bound invitations, split routing, member list and per-player ping.
@@ -142,7 +142,9 @@ def macos(signer):
         files += [('Desktop.md',ROOT/'docs/Desktop.md'), ('DesktopAcceptance.md',ROOT/'docs/DesktopAcceptance.md'),
                   ('LICENSE',ROOT/'LICENSE'),
                   ('libsodium-LICENSE.txt',ROOT/'3rdparty/libsodium/LICENSE'),
-                  ('Qt-LGPL-3.0.txt',PACK/'Qt-LGPL-3.0.txt'), ('Qt-NOTICE.txt',PACK/'Qt-NOTICE.txt')]
+                  ('Qt-LGPL-3.0.txt',PACK/'Qt-LGPL-3.0.txt'),
+                  ('Qt-GPL-3.0.txt',PACK/'Qt-GPL-3.0.txt'),
+                  ('Qt-NOTICE.txt',PACK/'Qt-NOTICE.txt')]
         with zipfile.ZipFile(dest, 'w', compression=zipfile.ZIP_DEFLATED) as z:
             for name,p in files:
                 info = zipfile.ZipInfo(name)
